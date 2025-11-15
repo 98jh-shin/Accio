@@ -1,7 +1,10 @@
 {
   "permissions": {
     "allow": [
-      "Bash(npm run build:*)"
+      "Bash(npm run build:*)",
+      "Bash(cat:*)",
+      "Bash(MONGODB_URL=\"mongodb://54.116.26.141:27017/?directConnection=true\" python:*)",
+      "Bash(MONGODB_URL=\"mongodb://54.116.26.141:27017/?directConnection=true\" python3:*)"
     ],
     "deny": [],
     "ask": []
