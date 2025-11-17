@@ -1,33 +1,20 @@
 services:
   # MongoDB 데이터베이스 (로컬 개발용 - EC2 MongoDB 사용 시 주석 처리)
-  mongodb:
-    image: mongo:7.0
-    container_name: ecommerce-mongodb
-    command: ["mongod", "--bind_ip_all", "--replSet", "rs0"]
-    restart: unless-stopped
-    ports:
-      - "27017:27017"
-    environment:
-      MONGO_INITDB_DATABASE: ecommerce_ai
-    volumes:
-      - mongodb_data:/data/db
-    networks:
-      - ecommerce-network
+#  mongodb:
+#    image: mongo:7.0
+#    container_name: ecommerce-mongodb
+#    command: ["mongod", "--bind_ip_all", "--replSet", "rs0"]
+#    restart: unless-stopped
+#    ports:
+#      - "27017:27017"
+#    environment:
+#      MONGO_INITDB_DATABASE: ecommerce_ai
+#    volumes:
+#      - mongodb_data:/data/db
+#    networks:
+#      - ecommerce-network
 
-  search-sync:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    command: ["python", "-m", "app.sync"]
-    restart: unless-stopped
-    env_file:
-      - .env.docker
-    depends_on:
-      - elasticsearch
-    networks:
-      - ecommerce-network
-
-  # Elasticsearch (검색 엔진)
+  # Elasticsearch (검색 엔진 - Vector Search 지원)
   elasticsearch:
     build:
       context: ./elasticsearch
@@ -36,8 +23,8 @@ services:
     restart: unless-stopped
     environment:
       - discovery.type=single-node
-      - xpack.security.enabled=false # 비밀번호 없이 사용
-      - ES_JAVA_OPTS=-Xms1g -Xmx1g # 메모리 설정 (RAM 부족하면 512m로 변경 가능)
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms2g -Xmx2g
     ulimits:
       memlock:
         soft: -1
@@ -49,18 +36,25 @@ services:
       - elastic_data:/usr/share/elasticsearch/data
     networks:
       - ecommerce-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
 
-  # Kibana (검색 UI / 인덱스 디버깅)
-  kibana:
-    image: docker.elastic.co/kibana/kibana:8.12.0
-    container_name: ecommerce-kibana
+  # MongoDB → Elasticsearch 동기화 서비스
+  search-sync:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ecommerce-search-sync
+    command: ["python", "-m", "app.sync"]
     restart: unless-stopped
-    ports:
-      - "5601:5601"
-    environment:
-      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    env_file:
+      - .env.docker
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
     networks:
       - ecommerce-network
 
@@ -98,8 +92,6 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-      elasticsearch:
-        condition: service_started
     networks:
       - ecommerce-network
 
@@ -129,6 +121,5 @@ networks:
     driver: bridge
 
 volumes:
-  mongodb_data:
-  elastic_data:
   redis_data:
+  elastic_data:
