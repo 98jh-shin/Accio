@@ -3,7 +3,11 @@ from __future__ import annotations
 import math
 import json
 import logging
-from typing import Any
+import re
+import os
+import boto3
+from typing import Any, Optional, List
+from botocore.exceptions import ClientError
 
 from fastapi import APIRouter, Depends, Query, HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -16,11 +20,312 @@ from elasticsearch import Elasticsearch
 from .search_client import get_search_client, get_index_name
 from fastapi.concurrency import run_in_threadpool
 from .redis_client import redis_client
+from .bedrock_client import BedrockClient
 
 logger = logging.getLogger(__name__)
 
 # /products 네임스페이스 아래 상품 관련 엔드포인트를 제공하는 FastAPI 라우터.
 router = APIRouter(prefix="/products", tags=["products"])
+
+# Bedrock 클라이언트 싱글톤
+_bedrock_client = None
+_titan_client = None
+
+def get_bedrock_client() -> BedrockClient:
+    """Bedrock 클라이언트 싱글톤"""
+    global _bedrock_client
+    if _bedrock_client is None:
+        _bedrock_client = BedrockClient()
+    return _bedrock_client
+
+
+def get_titan_embedding_client():
+    """Bedrock Titan 임베딩 클라이언트 싱글톤"""
+    global _titan_client
+    if _titan_client is None:
+        bearer_token = os.getenv("AWS_BEARER_TOKEN_BEDROCK")
+        region_name = os.getenv("AWS_REGION", "us-east-1")
+
+        _titan_client = boto3.client(
+            service_name="bedrock-runtime",
+            region_name=region_name,
+            aws_access_key_id=None,
+            aws_secret_access_key=None,
+            aws_session_token=bearer_token
+        )
+    return _titan_client
+
+
+async def create_query_embedding(query: str) -> Optional[List[float]]:
+    """
+    쿼리를 Titan 임베딩으로 변환
+
+    Returns:
+        1024차원 임베딩 벡터 또는 None (실패 시)
+    """
+    try:
+        client = get_titan_embedding_client()
+
+        # Bedrock Titan V2 임베딩 생성
+        body = json.dumps({
+            "inputText": query[:8000]  # 최대 길이 제한
+        })
+
+        response = await run_in_threadpool(
+            lambda: client.invoke_model(
+                body=body,
+                modelId="amazon.titan-embed-text-v2:0",
+                accept="application/json",
+                contentType="application/json"
+            )
+        )
+
+        response_body = json.loads(response["body"].read())
+        embedding = response_body.get("embedding")
+
+        if embedding and len(embedding) == 1024:
+            logger.debug(f"[Embedding] 쿼리 임베딩 생성 완료: '{query[:50]}...'")
+            return embedding
+        else:
+            logger.error(f"[Embedding] 잘못된 임베딩 차원: {len(embedding) if embedding else 0}")
+            return None
+
+    except ClientError as e:
+        logger.error(f"[Embedding] Bedrock API 오류: {e}")
+        return None
+    except Exception as e:
+        logger.error(f"[Embedding] 임베딩 생성 실패: {e}")
+        return None
+
+
+async def enhance_search_query(query: str, bedrock: BedrockClient) -> str:
+    """
+    Bedrock Claude를 사용해서 검색 쿼리 개선
+
+    - 띄어쓰기 정규화
+    - 영어 → 한글 번역
+    - 오타 수정
+
+    Returns:
+        개선된 쿼리 (실패 시 원본 반환)
+    """
+    # 1. Redis 캐시 확인
+    cache_key = f"query_enhance:{query}"
+    cached = await redis_client.redis.get(cache_key)
+    if cached:
+        logger.debug(f"[QueryEnhance] 캐시 히트: '{query}' → '{cached}'")
+        return cached.decode('utf-8') if isinstance(cached, bytes) else cached
+
+    # 2. 간단한 규칙 기반 정규화 (빠른 경로)
+    normalized = _simple_normalize(query)
+    if normalized != query:
+        ttl = _get_cache_ttl(query)
+        logger.info(f"[QueryEnhance] 규칙 기반 정규화: '{query}' → '{normalized}' (TTL: {ttl}s)")
+        await redis_client.redis.setex(cache_key, ttl, normalized)
+        return normalized
+
+    # 3. Bedrock으로 고급 개선 (영어, 복잡한 케이스)
+    try:
+        system_prompt = """검색 쿼리를 정규화하세요.
+
+규칙:
+1. 띄어쓰기 정규화 (예: "27인치모니터" → "27인치 모니터")
+2. 영어를 한글로 번역 (예: "coffee" → "커피")
+3. 단위 띄어쓰기 (예: "27인치" → "27 인치")
+
+정규화된 쿼리만 출력하세요. 설명 없이."""
+
+        response = await run_in_threadpool(
+            bedrock.client.converse,
+            modelId=bedrock.model_id,
+            messages=[{
+                "role": "user",
+                "content": [{"text": f'검색 쿼리: "{query}"'}]
+            }],
+            system=[{"text": system_prompt}],
+            inferenceConfig={
+                "maxTokens": 100,
+                "temperature": 0,
+            }
+        )
+
+        enhanced = response['output']['message']['content'][0]['text'].strip()
+        # 따옴표 제거
+        enhanced = enhanced.strip('"').strip("'").strip()
+
+        ttl = _get_cache_ttl(query)
+        logger.info(f"[QueryEnhance] Bedrock 개선: '{query}' → '{enhanced}' (TTL: {ttl}s)")
+
+        # 캐시 저장 (차등 TTL)
+        await redis_client.redis.setex(cache_key, ttl, enhanced)
+        return enhanced
+
+    except Exception as e:
+        logger.warning(f"[QueryEnhance] Bedrock 실패: {e}, 원본 반환")
+        return query
+
+
+async def expand_query_with_catalog(query: str, bedrock: BedrockClient) -> str:
+    """
+    상품 카탈로그 정보를 활용한 쿼리 확장 (2차 검색용)
+
+    검색 결과가 적을 때만 호출하여 카테고리 매핑 및 동의어 확장 수행
+
+    Returns:
+        확장된 쿼리 (실패 시 원본 반환)
+    """
+    # 1. Redis 캐시 확인
+    cache_key = f"query_expand:{query}"
+    cached = await redis_client.redis.get(cache_key)
+    if cached:
+        logger.debug(f"[QueryExpand] 캐시 히트: '{query}' → '{cached}'")
+        return cached.decode('utf-8') if isinstance(cached, bytes) else cached
+
+    # 2. Bedrock으로 카탈로그 기반 확장
+    try:
+        system_prompt = """당신은 한국 쇼핑몰의 검색 전문가입니다.
+사용자 검색어를 우리 상품 카탈로그에 맞게 확장하세요.
+
+## 우리 쇼핑몰 카테고리 구조 (562,796개 상품)
+- **식품** (237,991개): 음료, 농산물, 과자/베이커리, 유가공품
+- **패션의류** (119,685개): 여성의류, 남성의류, 언더웨어/잠옷
+- **패션잡화** (47,432개): 신발, 가방, 지갑, 모자, 장갑, 양말
+- **디지털/가전** (43,842개): 주방가전, PC부품, 스마트폰
+- **생활/건강** (117,847개): 주방용품, 반려동물, 생활용품
+- **화장품/미용** (27,803개): 스킨케어, 메이크업, 헤어케어
+- **가구/인테리어** (16,254개): 가구, 침구, 커튼/블라인드
+- **스포츠/레저** (12,543개): 등산, 캠핑, 운동용품
+- **출산/육아** (8,234개): 기저귀, 유아용품, 완구
+- **여가/생활편의** (5,876개): 도서, 문구, 반려동물
+
+## 주요 브랜드
+오뚜기, 삼성, 나이키, 청정원, 풀무원, 맥심, 하림 등
+
+## 확장 규칙
+1. **띄어쓰기 정규화**: "겨울따뜻한옷" → "겨울 따뜻한"
+2. **카테고리 매핑** (핵심!):
+   - "겨울옷" → "겨울 패딩 코트 아우터 점퍼 의류"
+   - "집에서입는옷" → "홈웨어 라운지웨어 실내복 잠옷"
+   - "봄나들이옷" → "봄 캐주얼 원피스 블라우스 의류"
+   - "운동할때입는옷" → "운동복 트레이닝복 스포츠웨어 레깅스"
+3. **동의어 확장**:
+   - "노트북" → "노트북 랩탑 laptop"
+   - "휴대폰" → "휴대폰 스마트폰 phone"
+   - "커피" → "커피 원두 캡슐 인스턴트"
+4. **관련 상품명 패턴**:
+   - 실제 상품명에 자주 등장하는 키워드 조합 사용
+
+## 출력 형식
+확장된 검색 키워드만 출력하세요. 여러 동의어는 공백으로 구분.
+원본 쿼리의 의도를 최대한 포괄하되, 너무 일반적이지 않게.
+
+예시:
+- 입력: "겨울따뜻한옷"
+  출력: "겨울 따뜻한 패딩 코트 아우터 점퍼"
+
+- 입력: "집에서입는옷"
+  출력: "홈웨어 라운지웨어 실내복 잠옷"
+
+- 입력: "운동할때신는신발"
+  출력: "운동화 러닝화 스니커즈 트레이닝화"
+"""
+
+        response = await run_in_threadpool(
+            bedrock.client.converse,
+            modelId=bedrock.model_id,
+            messages=[{
+                "role": "user",
+                "content": [{"text": f'검색 쿼리: "{query}"'}]
+            }],
+            system=[{"text": system_prompt}],
+            inferenceConfig={
+                "maxTokens": 150,
+                "temperature": 0,
+            }
+        )
+
+        expanded = response['output']['message']['content'][0]['text'].strip()
+        expanded = expanded.strip('"').strip("'").strip()
+
+        ttl = _get_cache_ttl(query)
+        logger.info(f"[QueryExpand] 카탈로그 기반 확장: '{query}' → '{expanded}' (TTL: {ttl}s)")
+
+        # 캐시 저장 (차등 TTL)
+        await redis_client.redis.setex(cache_key, ttl, expanded)
+        return expanded
+
+    except Exception as e:
+        logger.warning(f"[QueryExpand] Bedrock 실패: {e}, 원본 반환")
+        return query
+
+
+def _get_cache_ttl(query: str) -> int:
+    """
+    쿼리 특성에 따른 캐시 TTL 반환
+
+    전략:
+    - 영어 쿼리 (자주 재사용): 6시간
+    - 짧은 쿼리 (일반적): 1시간
+    - 긴 쿼리 (롱테일): 10분
+    - 기본: 1시간
+    """
+    query = query.strip()
+
+    # 영어 쿼리 (자주 검색, 재사용률 높음)
+    if re.search(r'[a-zA-Z]', query):
+        return 21600  # 6시간
+
+    # 짧은 쿼리 (인기 검색어 가능성 높음)
+    if len(query) <= 5:
+        return 7200  # 2시간
+
+    # 긴 쿼리 (롱테일, 재사용률 낮음)
+    if len(query) > 15:
+        return 600  # 10분
+
+    # 기본
+    return 3600  # 1시간
+
+
+def _simple_normalize(query: str) -> str:
+    """
+    간단한 규칙 기반 쿼리 정규화 (Bedrock 호출 없이)
+
+    자주 사용되는 영어 단어 번역 및 띄어쓰기 정규화
+    """
+    query = query.strip()
+
+    # 영어 → 한글 번역 (자주 쓰이는 것만)
+    translations = {
+        "coffee": "커피",
+        "notebook": "노트북",
+        "laptop": "노트북",
+        "monitor": "모니터",
+        "mouse": "마우스",
+        "keyboard": "키보드",
+        "phone": "휴대폰",
+        "smartphone": "스마트폰",
+        "tablet": "태블릿",
+        "tv": "티비",
+        "speaker": "스피커",
+        "headphone": "헤드폰",
+        "earphone": "이어폰",
+        "camera": "카메라",
+        "watch": "시계",
+    }
+
+    query_lower = query.lower()
+    if query_lower in translations:
+        return translations[query_lower]
+
+    # 단위 띄어쓰기 정규화
+    # "27인치모니터" → "27 인치 모니터"
+    query = re.sub(r'(\d+)(인치|센치|cm|mm|kg|g|리터|L)', r'\1 \2 ', query)
+
+    # 연속 공백 제거
+    query = re.sub(r'\s+', ' ', query).strip()
+
+    return query
 
 
 def _build_es_filters(category, category2, brand_list, min_price, max_price):
@@ -177,13 +482,14 @@ async def search_products(
     # 선택적으로 전달되는 필터들.
     category: str | None = Query(None, description="Category"), # 카테고리 필터
     category2: str | None = Query(None, description="Category 2"), # 카테고리 필터
-    brands: str | None = Query(None, description="Comma separated brand list"), 
+    brands: str | None = Query(None, description="Comma separated brand list"),
     minPrice: int = Query(0, ge=0, alias="minPrice"),
     maxPrice: int = Query(1_000_000_000, ge=0, alias="maxPrice"),
     sort: str = Query("relevance"), # 정렬 방식 선택
     page: int = Query(1, ge=1), # 페이지네이션
     limit: int = Query(20, ge=1, le=60), # 페이지네이션
-    es: Elasticsearch = Depends(get_search_client)
+    es: Elasticsearch = Depends(get_search_client),
+    bedrock: BedrockClient = Depends(get_bedrock_client)
 ):
     # Redis 캐시 조회
     cache_key = _generate_search_cache_key(
@@ -196,6 +502,20 @@ async def search_products(
         return cached_result
 
     logger.debug(f"[Search] 캐시 미스: query='{q}', page={page}, Elasticsearch 조회")
+
+    # 🆕 쿼리 개선 (Bedrock)
+    original_q = q
+    query_embedding = None
+    if q and len(q.strip()) > 0:
+        enhanced_q = await enhance_search_query(q, bedrock)
+        if enhanced_q != q:
+            logger.info(f"[Search] 쿼리 개선: '{q}' → '{enhanced_q}'")
+            q = enhanced_q
+
+        # 🆕 쿼리 임베딩 생성 (Vector 검색용)
+        query_embedding = await create_query_embedding(q)
+        if query_embedding:
+            logger.info(f"[Search] Vector 검색 활성화: '{q}'")
 
     # 이건 필터링 조건
     brand_list = _normalise_list(brands)
@@ -308,33 +628,8 @@ async def search_products(
     # 정렬 방식
     es_sort = ES_SORT_MAP.get(sort, ES_SORT_MAP["relevance"])
 
-    body = {
-        "query": {
-            "function_score": {
-                "query": {"bool": bool_query},
-                "functions": [
-                    # 리뷰 개수 반영: log1p(reviewCount) * 0.001
-                    # 예) 100개 리뷰 → log1p(100) * 0.001 ≈ 0.0046점 추가
-                    {"field_value_factor": {"field": "reviewCount",
-                                            "missing": 0, "factor": 0.001, "modifier": "log1p"}},
-                    # 평점 반영: rating * 0.1
-                    # 예) 4.5점 → 4.5 * 0.1 = 0.45점 추가
-                    {"field_value_factor": {"field": "rating",
-                                            "missing": 0, "factor": 0.1}},
-                    # 네이버 순위 반영: rank가 낮을수록(순위 높을수록) 점수 높임
-                    # rank 1 → 10/(1+1) = 5점 추가
-                    # rank 10 → 10/(10+1) ≈ 0.9점 추가
-                    # rank 999 → 10/(999+1) ≈ 0.01점 추가
-                    {"script_score": {
-                        "script": {
-                            "source": "10.0 / (doc['rank'].value + 1)"
-                        }
-                    }},
-                ],
-                "score_mode": "sum",      # 여러 함수 점수를 더함
-                "boost_mode": "sum",      # 검색 점수 + 인기도 점수 (검색 관련도 우선)
-            }
-        },
+    # 🆕 하이브리드 검색: Vector (KNN) + Keyword (기존 로직)
+    body: dict[str, Any] = {
         "from": (page - 1) * limit,
         "size": limit,
         "sort": es_sort,
@@ -354,9 +649,145 @@ async def search_products(
         },
     }
 
+    # Vector 검색 추가 (임베딩이 있는 경우)
+    if query_embedding:
+        body["knn"] = {
+            "field": "embedding",
+            "query_vector": query_embedding,
+            "k": 50,
+            "num_candidates": 150,
+            "filter": filters  # 필터 조건 적용
+        }
+        logger.debug(f"[Search] KNN 검색 활성화: k=50, candidates=150")
+
+    # Keyword 검색 (기존 로직 유지 - function_score로 인기도 반영)
+    body["query"] = {
+        "function_score": {
+            "query": {"bool": bool_query},
+            "functions": [
+                # 리뷰 개수 반영
+                {"field_value_factor": {"field": "reviewCount",
+                                        "missing": 0, "factor": 0.001, "modifier": "log1p"}},
+                # 평점 반영
+                {"field_value_factor": {"field": "rating",
+                                        "missing": 0, "factor": 0.1}},
+                # 네이버 순위 반영
+                {"script_score": {
+                    "script": {
+                        "source": "10.0 / (doc['rank'].value + 1)"
+                    }
+                }},
+            ],
+            "score_mode": "sum",
+            "boost_mode": "sum",
+        }
+    }
+
+    # 1차 검색 수행
     res = await es.search(index=get_index_name(), body=body)
     total = res["hits"]["total"]["value"]
     items = [_reshape_product(hit["_source"]) for hit in res["hits"]["hits"]]
+
+    # 🆕 2차 검색: 결과가 적으면 카탈로그 기반 확장 재검색
+    if q and total < 10 and page == 1:  # 첫 페이지에서만 확장 시도
+        logger.info(f"[Search] 1차 검색 결과 부족 ({total}개), 쿼리 확장 시도: '{q}'")
+
+        # 카탈로그 기반 쿼리 확장
+        expanded_q = await expand_query_with_catalog(original_q or q, bedrock)
+
+        if expanded_q != q:
+            logger.info(f"[Search] 2차 검색 시도: '{expanded_q}'")
+
+            # 확장된 쿼리로 새로운 must_queries 재구성
+            must_queries_expanded: list[dict[str, Any]] = []
+            must_queries_expanded.append({
+                "bool": {
+                    "should": [
+                        # 1) 정확한 매칭 (cross_fields)
+                        {
+                            "multi_match": {
+                                "query": expanded_q,
+                                "fields": [
+                                    "category1^6", "category2^6", "category3^6", "category4^6",
+                                    "tags^3", "title.nori^2", "title.ngram^1", "summary^1", "brand^1"
+                                ],
+                                "operator": "and",
+                                "type": "cross_fields",
+                            }
+                        },
+                        # 2) 오타 허용 매칭
+                        {
+                            "multi_match": {
+                                "query": expanded_q,
+                                "fields": [
+                                    "category1^6", "category2^6", "category3^6", "category4^6",
+                                    "tags^3", "title.nori^2", "summary^1", "brand^1"
+                                ],
+                                "operator": "and",
+                                "type": "best_fields",
+                                "fuzziness": "AUTO",
+                                "prefix_length": 1,
+                            }
+                        }
+                    ],
+                    "minimum_should_match": 1
+                }
+            })
+
+            must_queries_expanded.append({
+                "bool": {
+                    "should": [
+                        {"term": {"search_keyword": {"value": expanded_q, "boost": 25}}},
+                        {"term": {"category1": {"value": expanded_q, "boost": 20}}},
+                        {"term": {"category2": {"value": expanded_q, "boost": 20}}},
+                        {"match_phrase": {"title.nori": {"query": expanded_q, "boost": 15, "slop": 0}}},
+                        {"match": {"title.nori": {"query": expanded_q, "operator": "and", "boost": 8}}},
+                        {"multi_match": {"query": expanded_q, "fields": ["tags^3", "title^2", "summary^1"], "type": "best_fields"}},
+                    ],
+                    "minimum_should_match": 1
+                }
+            })
+
+            # 새로운 body 구성
+            bool_query_expanded: dict[str, Any] = {"filter": filters, "must": must_queries_expanded}
+            body_expanded = {
+                "query": {"function_score": {
+                    "query": {"bool": bool_query_expanded},
+                    "functions": [
+                        {"field_value_factor": {"field": "reviewCount", "missing": 0, "factor": 0.001, "modifier": "log1p"}},
+                        {"field_value_factor": {"field": "rating", "missing": 0, "factor": 0.1}},
+                        {"script_score": {"script": {"source": "10.0 / (doc['rank'].value + 1)"}}},
+                    ],
+                    "score_mode": "sum",
+                    "boost_mode": "sum",
+                }},
+                "from": 0,
+                "size": limit,
+                "sort": es_sort,
+                "aggs": {
+                    "brands": {"terms": {"field": "brand.keyword", "size": 20}},
+                    "price_ranges": {
+                        "range": {
+                            "field": "numericPrice",
+                            "ranges": [
+                                {"to": 10000}, {"from": 10000, "to": 50000},
+                                {"from": 50000, "to": 100000}, {"from": 100000},
+                            ],
+                        }
+                    },
+                },
+            }
+
+            # 2차 검색 수행
+            res = await es.search(index=get_index_name(), body=body_expanded)
+            total_expanded = res["hits"]["total"]["value"]
+
+            if total_expanded > total:
+                logger.info(f"[Search] 2차 검색 성공! {total}개 → {total_expanded}개")
+                total = total_expanded
+                items = [_reshape_product(hit["_source"]) for hit in res["hits"]["hits"]]
+            else:
+                logger.info(f"[Search] 2차 검색 결과 미개선, 1차 결과 유지")
 
     result = {
         "items": items,

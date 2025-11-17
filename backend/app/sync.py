@@ -5,7 +5,7 @@ from elasticsearch import Elasticsearch, helpers
 
 INDEX_NAME = os.getenv("ELASTICSEARCH_INDEX", "products")
 mongo_client = MongoClient(os.getenv("MONGODB_URL"))
-collection = mongo_client[os.getenv("MONGODB_DB_NAME", "ecommerce_ai")]["products"]
+collection = mongo_client[os.getenv("MONGODB_DB_NAME", "ecommerce_ai")]["products_v3"]
 es = Elasticsearch(os.getenv("ELASTICSEARCH_URL", "http://elasticsearch:9200"))
 
 
@@ -27,7 +27,7 @@ def wait_for_elasticsearch(max_retries=30, delay=2):
 
 
 def to_es_doc(doc):
-    return {
+    es_doc = {
         "mongoId": str(doc.get("_id")),
         "title": doc.get("title", ""),
         "summary": doc.get("description", ""),
@@ -49,14 +49,30 @@ def to_es_doc(doc):
         "created_at": doc.get("created_at"),
     }
 
+    # 임베딩 필드 추가 (있는 경우만)
+    if "embedding" in doc and doc["embedding"]:
+        es_doc["embedding"] = doc["embedding"]
+
+    return es_doc
+
 def bulk_index():
+    print("📊 MongoDB → Elasticsearch 동기화 시작", flush=True)
+
+    total_docs = collection.count_documents({})
+    print(f"총 {total_docs:,}개 문서 동기화 예정", flush=True)
+
+    # 임베딩 있는 문서 수 확인
+    with_embedding = collection.count_documents({"embedding": {"$exists": True}})
+    print(f"임베딩 포함 문서: {with_embedding:,}개 ({with_embedding/total_docs*100:.1f}%)", flush=True)
+
     actions = ({
         "_index": INDEX_NAME,
         "_id": str(doc["_id"]),
         "_source": to_es_doc(doc),
     } for doc in collection.find())
-    helpers.bulk(es, actions)
-    print("초기 색인 완료")
+
+    success, failed = helpers.bulk(es, actions, stats_only=True)
+    print(f"✅ 초기 색인 완료: {success:,}개 성공, {failed:,}개 실패", flush=True)
 
 def watch_changes():
     with collection.watch(full_document="updateLookup") as stream:

@@ -1,6 +1,7 @@
+import os
 from elasticsearch import Elasticsearch
 
-es = Elasticsearch("http://elasticsearch:9200")
+es = Elasticsearch(os.getenv("ELASTICSEARCH_URL", "http://elasticsearch:9200"))
 
 # 인덱스 이름
 INDEX_NAME = "products"
@@ -95,7 +96,13 @@ index_body = {
             "rating": {"type": "float"},
             "stock": {"type": "integer"},
             "updated_at": {"type": "date", "ignore_malformed": True},
-            "created_at": {"type": "date", "ignore_malformed": True}
+            "created_at": {"type": "date", "ignore_malformed": True},
+            "embedding": {
+                "type": "dense_vector",
+                "dims": 1024,
+                "index": True,
+                "similarity": "cosine"
+            }
         }
     }
 }
