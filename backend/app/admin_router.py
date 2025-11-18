@@ -35,7 +35,7 @@ async def check_admin(request: Request):
 async def get_products(request: Request, db: AsyncIOMotorDatabase = Depends(get_db)):
     # await verify_admin(request)  # 먼저 관리자 인증
 
-    products = await db["products"].find().limit(50).to_list(length=None)
+    products = await db["products_v3"].find().limit(50).to_list(length=None)
 
     return [
         {
@@ -62,7 +62,7 @@ async def get_products(request: Request, db: AsyncIOMotorDatabase = Depends(get_
 @router.get("/public/products")
 async def get_public_products(db: AsyncIOMotorDatabase = Depends(get_db)):
     """일반 사용자용 상품 리스트 (관리자 인증 없음)"""
-    products = await db["products"].find().limit(50).to_list(length=None)
+    products = await db["products_v3"].find().limit(50).to_list(length=None)
     return [
         {
             "id": str(p["_id"]),
@@ -94,7 +94,7 @@ async def get_public_product_detail(
         obj_id = ObjectId(product_id)
     except Exception:
         raise HTTPException(status_code=400, detail="유효하지 않은 상품 ID 입니다.")
-    product = await db["products"].find_one({"_id": obj_id})
+    product = await db["products_v3"].find_one({"_id": obj_id})
     if not product:
         raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다.")
     return {
@@ -125,7 +125,8 @@ async def get_product_detail(
 ):
     await verify_admin(request)  # 관리자 인증
 
-    product = await db["products"].find_one({"_id": ObjectId(product_id)})
+    # products_v3의 _id는 string 타입
+    product = await db["products_v3"].find_one({"_id": product_id})
     if not product:
         raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다.")
 

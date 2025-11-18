@@ -1374,7 +1374,7 @@ class ToolHandlers:
 
             # Elasticsearch 검색
             result = await self.es.search(
-                index="products_vector",
+                index="products",
                 body=search_body
             )
 
@@ -1383,7 +1383,7 @@ class ToolHandlers:
             for hit in result["hits"]["hits"]:
                 source = hit["_source"]
                 items.append({
-                    "product_id": source.get("product_id", ""),
+                    "product_id": source.get("mongoId", hit.get("_id", "")),
                     "name": source.get("title", ""),
                     "price": source.get("numericPrice", 0),
                     "category": source.get("category1", ""),

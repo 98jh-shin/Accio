@@ -18,7 +18,7 @@ _category_tree_lock: Lock = Lock()
 
 
 async def _build_category_tree(db: AsyncIOMotorDatabase) -> list[dict[str, Any]]:
-    collection = db["products"]
+    collection = db["products_v3"]
 
     pipeline: list[dict[str, Any]] = [
         {

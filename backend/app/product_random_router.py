@@ -44,7 +44,7 @@ async def update_product_pool(db: AsyncIOMotorDatabase) -> list[str]:
         상품 ID 리스트
     """
     try:
-        collection = db["products"]
+        collection = db["products_v3"]
 
         # 1. 추천 가능한 상품 ID만 가져오기 (빠른 쿼리)
         pipeline = [
@@ -174,18 +174,28 @@ async def random_products(
     selected_ids = random.sample(available_ids, sample_size)
 
     # 6. MongoDB에서 선택된 ID로 조회 (인덱스 사용!)
-    collection = db["products"]
-    object_ids = [ObjectId(pid) for pid in selected_ids]
+    collection = db["products_v3"]
+    # products_v3의 _id는 string 타입이므로 ObjectId 변환하지 않음
+    query_ids = selected_ids  # string 그대로 사용
+
+    logger.info(f"[Random DEBUG] selected_ids 샘플: {selected_ids[:3]}")
+    logger.info(f"[Random DEBUG] query_ids 타입: string (ObjectId 변환 안 함)")
 
     docs = await collection.find(
-        {"_id": {"$in": object_ids}}
+        {"_id": {"$in": query_ids}}
     ).to_list(length=sample_size)
+
+    logger.info(f"[Random DEBUG] MongoDB query returned {len(docs)} documents")
 
     # 7. 셔플
     random.shuffle(docs)
 
     # 8. 응답 포맷팅
     items = [_reshape_product(doc) for doc in docs]
+
+    logger.info(f"[Random DEBUG] After _reshape_product: {len(items)} items")
+    if len(items) > 0:
+        logger.info(f"[Random DEBUG] First item sample: {items[0].get('id', 'NO_ID')} - {items[0].get('name', 'NO_NAME')[:50]}")
 
     result = {
         "items": items,

@@ -55,7 +55,7 @@ async def get_current_user(
 
 
 async def find_product_by_id(db: AsyncIOMotorDatabase, product_id: str):
-    collection = db["products"]
+    collection = db["products_v3"]
 
     candidates: list[dict] = []
     try:
