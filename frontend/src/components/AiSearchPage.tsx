@@ -833,9 +833,25 @@ export function AISearchPage() {
   useEffect(() => {
     return () => {
       console.log("[AI Search] Component unmounting, saving state");
-      saveSearchState();
+      // saveSearchState를 dependency에서 제거하여 무한 루프 방지
+      const stateToSave = {
+        messages,
+        products,
+        orders,
+        cartItems,
+        wishlistItems,
+        contentType,
+        currentSearchQuery,
+        conversationId,
+        multiSearchResults,
+        multiSearchQueries,
+        selectedMultiCategory,
+      };
+      sessionStorage.setItem("aiSearchState", JSON.stringify(stateToSave));
+      console.log("[AI Search] State saved to sessionStorage");
     };
-  }, [saveSearchState]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 상태 복원 (컴포넌트 마운트 시)
   useEffect(() => {

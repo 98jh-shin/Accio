@@ -539,12 +539,12 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
             from app.config.messages import ErrorMessages
             error_detail = ErrorMessages.get_dev_detail("chat_error", error=str(e))
             logger.error(f"[Chat Stream] Error: {error_detail}", exc_info=True)
-            user_message = ErrorMessages.get_message("chat_error", error=str(e))
+            error_message = ErrorMessages.get_message("chat_error", error=str(e))
 
             yield {
                 "event": "error",
                 "data": json.dumps({
-                    "error": user_message,
+                    "error": error_message,
                     "conversation_id": conv_id
                 }, ensure_ascii=False)
             }
