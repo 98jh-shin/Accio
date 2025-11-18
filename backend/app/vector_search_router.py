@@ -13,6 +13,7 @@ import logging
 
 from fastapi import APIRouter, Depends, Query, HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from fastapi.concurrency import run_in_threadpool
 from elasticsearch import AsyncElasticsearch
 from pydantic import BaseModel
 import boto3
@@ -179,14 +180,9 @@ def build_hybrid_query(
     # 하이브리드 쿼리 결합
     return {
         "knn": knn_query,
-        "query": keyword_query,
-        # 가중치를 통한 스코어 결합
-        "rank": {
-            "rrf": {
-                "window_size": 100,
-                "rank_constant": 20
-            }
-        }
+        "query": keyword_query
+        # RRF(Reciprocal Rank Fusion)는 유료 기능이므로 제거합니다.
+        # knn과 query를 함께 사용하면 Elasticsearch가 두 점수를 결합하여 결과를 반환합니다.
     }
 
 
