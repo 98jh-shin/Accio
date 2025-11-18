@@ -811,8 +811,17 @@ async def get_product_detail(
     product_id: str,
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    # _id는 string 타입으로 저장되어 있음
+    # 먼저 string 타입으로 조회 (일반 상품)
     doc = await db["products_v3"].find_one({"_id": product_id})
+
+    # 찾지 못하면 ObjectId 타입으로 조회 (Mock 데이터)
+    if not doc:
+        try:
+            obj_id = ObjectId(product_id)
+            doc = await db["products_v3"].find_one({"_id": obj_id})
+        except Exception:
+            pass
+
     if not doc:
         raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다.")
 
