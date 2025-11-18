@@ -194,12 +194,12 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                   <div className="relative flex items-center">
                     <Input
                       type="text"
-                      placeholder="     상품명, 카테고리로 검색"
+                      placeholder="상품명, 카테고리로 검색"
                       value={searchQuery}
                       onChange={(event) =>
                         setSearchQueryInput(event.target.value)
                       }
-                      className="h-11 w-full rounded-full border pl-5 pr-14 bg-brand-main focus-visible:ring-0 transition-all"
+                      className="h-11 w-full rounded-full border px-5 pr-14 bg-brand-main focus-visible:ring-0 transition-all"
                       style={{ borderColor: "#111827" }}
                     />
                     <Button
@@ -229,10 +229,10 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                 >
                   <Input
                     type="text"
-                    placeholder="   예: 겨울에 따뜻한 남성용 아우터 추천해줘, 4만원대 가성비 좋은 무선 이어폰 찾아줘"
+                    placeholder="예: 겨울에 따뜻한 남성용 아우터 추천해줘, 4만원대 가성비 좋은 무선 이어폰 찾아줘"
                     value={aiSearchQuery}
                     onChange={(event) => setAiSearchQuery(event.target.value)}
-                    className="h-11 w-full rounded-full border pl-5 pr-14 bg-brand-main focus-visible:ring-0 transition-all"
+                    className="h-11 w-full rounded-full border px-5 pr-14 bg-brand-main focus-visible:ring-0 transition-all"
                     style={{ borderColor: "#111827" }}
                   />
                   <Button
