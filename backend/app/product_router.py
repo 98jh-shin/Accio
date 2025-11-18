@@ -541,6 +541,7 @@ async def search_products(
                                 "title.nori^2",     # 타이틀 (낮춤)
                                 "title.ngram^1",
                                 "summary^1",
+                                "detail_img_exp^1",  # 상세설명
                                 "brand^1"
                             ],
                             "operator": "and",
@@ -559,6 +560,7 @@ async def search_products(
                                 "tags^3",
                                 "title.nori^2",
                                 "summary^1",
+                                "detail_img_exp^1",
                                 "brand^1"
                             ],
                             "operator": "and",
@@ -609,7 +611,7 @@ async def search_products(
                     # 5. 일반 텍스트 검색
                     {"multi_match": {
                         "query": q,
-                        "fields": ["tags^3", "title^2", "summary^1"],
+                        "fields": ["tags^3", "title^2", "summary^1", "detail_img_exp^1"],
                         "type": "best_fields",
                     }},
                 ],
@@ -709,7 +711,7 @@ async def search_products(
                                 "query": expanded_q,
                                 "fields": [
                                     "category1^6", "category2^6", "category3^6", "category4^6",
-                                    "tags^3", "title.nori^2", "title.ngram^1", "summary^1", "brand^1"
+                                    "tags^3", "title.nori^2", "title.ngram^1", "summary^1", "detail_img_exp^1", "brand^1"
                                 ],
                                 "operator": "and",
                                 "type": "cross_fields",
@@ -721,7 +723,7 @@ async def search_products(
                                 "query": expanded_q,
                                 "fields": [
                                     "category1^6", "category2^6", "category3^6", "category4^6",
-                                    "tags^3", "title.nori^2", "summary^1", "brand^1"
+                                    "tags^3", "title.nori^2", "summary^1", "detail_img_exp^1", "brand^1"
                                 ],
                                 "operator": "and",
                                 "type": "best_fields",
@@ -742,7 +744,7 @@ async def search_products(
                         {"term": {"category2": {"value": expanded_q, "boost": 20}}},
                         {"match_phrase": {"title.nori": {"query": expanded_q, "boost": 15, "slop": 0}}},
                         {"match": {"title.nori": {"query": expanded_q, "operator": "and", "boost": 8}}},
-                        {"multi_match": {"query": expanded_q, "fields": ["tags^3", "title^2", "summary^1"], "type": "best_fields"}},
+                        {"multi_match": {"query": expanded_q, "fields": ["tags^3", "title^2", "summary^1", "detail_img_exp^1"], "type": "best_fields"}},
                     ],
                     "minimum_should_match": 1
                 }
@@ -809,9 +811,24 @@ async def get_product_detail(
     product_id: str,
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    # products_v3의 _id는 string 타입이므로 직접 사용
-    doc = await db["products_v3"].find_one({"_id": product_id})
+    # ObjectId로 변환하여 검색
+    try:
+        obj_id = ObjectId(product_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="유효하지 않은 상품 ID 입니다.")
+
+    doc = await db["products_v3"].find_one({"_id": obj_id})
     if not doc:
         raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다.")
 
-    return _reshape_product(doc)
+    # 기본 상품 정보
+    result = _reshape_product(doc)
+
+    # Mock 데이터 전용 필드 추가 (상세 페이지용)
+    result["detail_img"] = doc.get("detail_img", "")
+    result["detail_img_exp"] = doc.get("detail_img_exp", "")
+    result["reviews"] = doc.get("reviews", [])
+    result["tags"] = doc.get("tags", [])
+    result["search_keyword"] = doc.get("search_keyword", "")
+
+    return result

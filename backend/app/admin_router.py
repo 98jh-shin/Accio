@@ -94,7 +94,9 @@ async def get_public_product_detail(
         obj_id = ObjectId(product_id)
     except Exception:
         raise HTTPException(status_code=400, detail="유효하지 않은 상품 ID 입니다.")
+
     product = await db["products_v3"].find_one({"_id": obj_id})
+
     if not product:
         raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다.")
     return {
@@ -114,6 +116,15 @@ async def get_public_product_detail(
         "created_at": product.get("created_at", ""),
         "updated_at": product.get("updated_at", ""),
         "description": product.get("description", ""),
+        # Mock 데이터 전용 필드 (상세 페이지용)
+        "detail_img": product.get("detail_img", ""),
+        "detail_img_exp": product.get("detail_img_exp", ""),
+        "reviews": product.get("reviews", []),
+        "tags": product.get("tags", []),
+        "colors": product.get("colors", []),
+        "rating": product.get("rating", 0),
+        "reviewcounts": product.get("reviewcounts", 0),
+        "search_keyword": product.get("search_keyword", ""),
     }
 
 

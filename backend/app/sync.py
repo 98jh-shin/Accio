@@ -27,10 +27,15 @@ def wait_for_elasticsearch(max_retries=30, delay=2):
 
 
 def to_es_doc(doc):
+    # processed.summary를 우선 사용, 없으면 description 사용
+    processed = doc.get("processed", {})
+    summary = processed.get("summary", "") or doc.get("description", "")
+
     es_doc = {
         "mongoId": str(doc.get("_id")),
         "title": doc.get("title", ""),
-        "summary": doc.get("description", ""),
+        "summary": summary,
+        "detail_img_exp": doc.get("detail_img_exp", ""),
         "image": doc.get("image", ""),
         "brand": doc.get("brand", ""),
         "category1": doc.get("category1", "misc"),
