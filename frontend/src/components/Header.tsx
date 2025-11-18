@@ -12,7 +12,7 @@ import { useAppState } from "../context/app-state";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import mallLogo from "../assets/mall6.svg";
+import mallLogo from "../assets/Accio.svg";
 
 interface HeaderProps {
   isFixed?: boolean;
@@ -113,7 +113,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
       } z-50 shadow-sm bg-brand-main transition-all duration-300`}
       style={{
         top: isFixed ? (hideHeader ? "-170px" : "0px") : "0px",
-      }}>
+      }}
+    >
       <div className="py-1.5 text-gray-900 font-semibold bg-brand-main">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between px-6 text-xs md:px-8">
           <div className="flex items-center gap-2">
@@ -126,7 +127,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
           <div className="hidden gap-4 md:flex">
             <button
               className="hover:underline"
-              onClick={() => goTo("/customer-service")}>
+              onClick={() => goTo("/customer-service")}
+            >
               고객센터
             </button>
             <button className="hover:underline" onClick={() => goTo("/admin")}>
@@ -140,7 +142,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
         <div className="mx-auto flex max-w-[1280px] items-center gap-8 px-6 md:px-8">
           <button
             onClick={() => goTo("/")}
-            className="transition-all hover:opacity-80 flex-shrink-0 ">
+            className="transition-all hover:opacity-80 flex-shrink-0 "
+          >
             <img
               src={mallLogo}
               style={{ width: "120px", height: "60px" }}
@@ -163,7 +166,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                     selectedSearchTab === "rollup"
                       ? { borderBottomColor: "#f2641d" }
                       : {}
-                  }>
+                  }
+                >
                   일반검색
                 </button>
                 <button
@@ -177,7 +181,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                     selectedSearchTab === "ai"
                       ? { borderBottomColor: "#f2641d" }
                       : {}
-                  }>
+                  }
+                >
                   <Sparkles className="h-3.5 w-3.5" />
                   AI검색
                 </button>
@@ -199,7 +204,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                     />
                     <Button
                       type="submit"
-                      className="absolute right-2 h-8 w-8 rounded-full p-0 text-white transition-all bg-brand-orange flex items-center justify-center">
+                      className="absolute right-2 h-8 w-8 rounded-full p-0 text-white transition-all bg-brand-orange flex items-center justify-center"
+                    >
                       <Search className="h-4 w-4" />
                     </Button>
                   </div>
@@ -219,7 +225,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                       setAiSearchQuery("");
                     }
                   }}
-                  className="relative flex-1 flex items-center">
+                  className="relative flex-1 flex items-center"
+                >
                   <Input
                     type="text"
                     placeholder="   예: 겨울에 따뜻한 남성용 아우터 추천해줘, 4만원대 가성비 좋은 무선 이어폰 찾아줘"
@@ -231,7 +238,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                   <Button
                     type="submit"
                     className="absolute right-2 h-8 w-8 rounded-full p-0 text-white transition-all flex items-center justify-center"
-                    style={{ backgroundColor: "#f2641d" }}>
+                    style={{ backgroundColor: "#f2641d" }}
+                  >
                     <Sparkles className="h-4 w-4" />
                   </Button>
                 </form>
@@ -243,7 +251,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
             <Button
               variant="ghost"
               onClick={() => goTo("/wishlist")}
-              className="relative h-8 w-8 rounded-full text-3xl hover:bg-gray-100 transition-all flex items-center justify-center">
+              className="relative h-8 w-8 rounded-full text-3xl hover:bg-gray-100 transition-all flex items-center justify-center"
+            >
               <Heart className="!h-6 !w-6 text-gray-900" />
               {wishlist.length > 0 && (
                 <Badge className="absolute -right-2 -top-2 flex h-4 w-4 rounded-full items-center justify-center bg-brand-orange p-0 text-xs text-white font-normal shadow-lg">
@@ -255,7 +264,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
             <Button
               variant="ghost"
               onClick={() => goTo("/cart")}
-              className="relative h-8 w-8 rounded-full hover:bg-gray-100 transition-all flex items-center justify-center">
+              className="relative h-8 w-8 rounded-full hover:bg-gray-100 transition-all flex items-center justify-center"
+            >
               <ShoppingCart className="!h-6 !w-6 text-gray-900" />
               {cart.length > 0 && (
                 <Badge className="absolute -right-2 -top-2 flex h-4 w-4 rounded-full items-center justify-center bg-brand-orange p-0 text-xs text-white font-normal shadow-lg">
@@ -268,7 +278,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
               <Button
                 variant="ghost"
                 onClick={() => goTo("/mypage")}
-                className="hidden h-8 px-8 text-base md:flex items-center gap-2 rounded-full hover:bg-gray-100 transition-all">
+                className="hidden h-8 px-8 text-base md:flex items-center gap-2 rounded-full hover:bg-gray-100 transition-all"
+              >
                 <User className="!h-6 !w-6 text-gray-600" />
                 <span className="font-semibold text-gray-900">
                   {currentUser.name}
@@ -278,7 +289,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
               <Button
                 variant="ghost"
                 onClick={() => goTo("/login")}
-                className="hidden h-10 px-3 text-base md:flex rounded-full hover:bg-gray-100 transition-all font-semibold text-gray-900">
+                className="hidden h-10 px-3 text-base md:flex rounded-full hover:bg-gray-100 transition-all font-semibold text-gray-900"
+              >
                 로그인
               </Button>
             )}
@@ -287,7 +299,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
               variant="ghost"
               size="sm"
               className="h-10 w-10 rounded-full md:hidden hover:bg-gray-100 transition-all flex items-center justify-center"
-              onClick={() => setShowMobileMenu((prev) => !prev)}>
+              onClick={() => setShowMobileMenu((prev) => !prev)}
+            >
               <Menu className="h-5 w-5 text-gray-600" />
             </Button>
           </div>
@@ -296,7 +309,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
 
       <div
         className="hidden border-b border-gray-100 md:block"
-        style={{ backgroundColor: "#f5f6fa" }}>
+        style={{ backgroundColor: "#f5f6fa" }}
+      >
         <div className="mx-auto flex max-w-[1280px] items-center gap-2 px-6 py-1 md:px-8">
           <div className="flex items-center gap-2 overflow-x-auto">
             {categories.map((category) => (
@@ -312,7 +326,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                 }
                 onMouseLeave={(e) =>
                   (e.currentTarget.style.borderBottomColor = "transparent")
-                }>
+                }
+              >
                 {category}
               </button>
             ))}
@@ -328,7 +343,8 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                 <Button
                   variant="ghost"
                   onClick={() => goTo("/mypage")}
-                  className="w-full justify-start text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-all">
+                  className="w-full justify-start text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-all"
+                >
                   마이페이지
                 </Button>
                 <Button
@@ -338,14 +354,16 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                     setShowMobileMenu(false);
                     navigate("/");
                   }}
-                  className="w-full justify-start text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-all">
+                  className="w-full justify-start text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-all"
+                >
                   로그아웃
                 </Button>
               </>
             ) : (
               <Button
                 onClick={() => goTo("/login")}
-                className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-sm font-bold text-white hover:from-purple-700 hover:to-pink-700 rounded-full transition-all py-2.5">
+                className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-sm font-bold text-white hover:from-purple-700 hover:to-pink-700 rounded-full transition-all py-2.5"
+              >
                 로그인
               </Button>
             )}

@@ -58,6 +58,8 @@ export interface Product {
   sizes?: string[];
   stock: number;
   createdAt?: string;
+  detailImages?: string[];
+  reviews?: Review[];
 }
 
 export interface CartItem {

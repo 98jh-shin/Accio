@@ -92,7 +92,7 @@ SHOPPING_TOOLS = [
     {
         "toolSpec": {
             "name": "multi_search_products",
-            "description": "여러 상품을 동시에 검색합니다. '김치찌개 재료', '파티 준비물'처럼 여러 카테고리의 상품이 필요할 때 사용하세요.",
+            "description": "여러 상품을 동시에 검색합니다. '파스타 재료', '파티 준비물'처럼 여러 카테고리의 상품이 필요할 때 사용하세요.",
             "inputSchema": {
                 "json": {
                     "type": "object",
@@ -100,11 +100,11 @@ SHOPPING_TOOLS = [
                         "queries": {
                             "type": "array",
                             "items": {"type": "string"},
-                            "description": "검색할 상품 목록 (예: ['김치', '돼지고기', '두부'])"
+                            "description": "검색할 상품 목록 (예: ['파스타면', '올리브유', '마늘'])"
                         },
                         "main_query": {
                             "type": "string",
-                            "description": "원래 사용자 요청 (예: '김치찌개 재료')"
+                            "description": "원래 사용자 요청 (예: '알리오 올리오 재료')"
                         }
                     },
                     "required": ["queries", "main_query"]
@@ -773,6 +773,13 @@ class ToolHandlers:
             search_results = await asyncio.gather(*search_tasks)
 
             for query, search_result in zip(queries[:10], search_results):
+                # 에러 체크
+                if "error" in search_result:
+                    logger.warning(
+                        f"[Tool] multi_search_products: {query} → ERROR: {search_result['error']}")
+                    results[query] = []
+                    continue
+
                 products = search_result.get("products", [])
                 results[query] = products
 

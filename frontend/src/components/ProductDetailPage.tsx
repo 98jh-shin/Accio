@@ -58,6 +58,28 @@ const normalizerProdectDtail = (raw: unknown): Product => {
     : [];
   // 사이즈 처리
 
+  const detailImages: string[] = Array.isArray(candidate.detailImages)
+    ? candidate.detailImages.map((item: unknown) => String(item))
+    : Array.isArray(candidate.detail_img)
+    ? candidate.detail_img.map((item: unknown) => String(item))
+    : [];
+  // 상세 이미지 배열 처리
+
+  const reviews: Review[] = Array.isArray(candidate.reviews)
+    ? candidate.reviews.map((r: any) => ({
+        id: String(r.id ?? r._id ?? ""),
+        productId: String(r.productId ?? ""),
+        userId: String(r.userId ?? ""),
+        userName: String(r.userName ?? ""),
+        rating: typeof r.rating === "number" ? r.rating : parseFloat(String(r.rating)) || 0,
+        content: String(r.content ?? ""),
+        images: Array.isArray(r.images) ? r.images.map((img: unknown) => String(img)) : [],
+        date: String(r.date ?? r.createdAt ?? ""),
+        helpful: typeof r.helpful === "number" ? r.helpful : parseInt(String(r.helpful)) || 0,
+      }))
+    : [];
+  // 리뷰 배열 처리
+
   const price = parseAmount(
     candidate.price ?? candidate.numericPrice ?? candidate.lprice,
     0
@@ -106,6 +128,8 @@ const normalizerProdectDtail = (raw: unknown): Product => {
       candidate.updated_at ??
       candidate.created_at ??
       undefined,
+    detailImages,
+    reviews,
   };
 };
 // 데이터를 일관된 형태로 통일(의류의 사이즈는 다른 물품에 해당x)
@@ -541,16 +565,128 @@ export function ProductDetailPage() {
             value="description"
             className="mt-6 space-y-4 text-sm text-gray-600"
           >
+            {product.detailImages && product.detailImages.length > 0 && (
+              <div className="mb-6 space-y-4">
+                {product.detailImages.map((detailImg, index) => (
+                  <ImageWithFallback
+                    key={`detail-${index}`}
+                    src={detailImg}
+                    alt={`${product.name} 상세 이미지 ${index + 1}`}
+                    className="w-full"
+                  />
+                ))}
+              </div>
+            )}
             <p>{product.description}</p>
-            <p>
-              린넨과 코튼 혼방 소재로 제작되어 통기성이 좋고 가볍습니다. 손세탁
-              또는 드라이클리닝을 권장합니다.
-            </p>
+            {(!product.detailImages || product.detailImages.length === 0) && (
+              <p>
+                린넨과 코튼 혼방 소재로 제작되어 통기성이 좋고 가볍습니다. 손세탁
+                또는 드라이클리닝을 권장합니다.
+              </p>
+            )}
           </TabsContent>
           <TabsContent value="reviews" className="mt-6">
-            <Card className="border-gray-200 p-6 text-sm text-gray-600">
-              리뷰 기능을 준비 중입니다. 구매 후 리뷰를 작성해 주세요.
-            </Card>
+            {product.reviews && product.reviews.length > 0 ? (
+              <div className="space-y-6">
+                {/* 리뷰 요약 */}
+                <Card className="border-gray-200 p-6">
+                  <div className="flex items-center gap-4">
+                    <div className="text-center">
+                      <div className="text-4xl font-bold text-gray-900">
+                        {product.rating.toFixed(1)}
+                      </div>
+                      <div className="mt-1 flex items-center justify-center gap-1">
+                        {[...Array(5)].map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`h-4 w-4 ${
+                              i < Math.round(product.rating)
+                                ? "fill-gray-900 text-gray-900"
+                                : "text-gray-300"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <div className="mt-1 text-sm text-gray-500">
+                        {product.reviews.length}개의 리뷰
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+
+                {/* 리뷰 목록 */}
+                <div className="space-y-4">
+                  {product.reviews.map((review) => (
+                    <Card key={review.id} className="border-gray-200 p-6">
+                      <div className="space-y-3">
+                        {/* 리뷰 헤더 */}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-sm font-medium text-gray-700">
+                              {review.userName.charAt(0).toUpperCase()}
+                            </div>
+                            <div>
+                              <div className="font-medium text-gray-900">
+                                {review.userName}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <div className="flex gap-0.5">
+                                  {[...Array(5)].map((_, i) => (
+                                    <Star
+                                      key={i}
+                                      className={`h-3 w-3 ${
+                                        i < review.rating
+                                          ? "fill-gray-900 text-gray-900"
+                                          : "text-gray-300"
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
+                                <span className="text-xs text-gray-500">
+                                  {new Date(review.date).toLocaleDateString(
+                                    "ko-KR"
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 리뷰 내용 */}
+                        <p className="text-sm text-gray-700">
+                          {review.content}
+                        </p>
+
+                        {/* 리뷰 이미지 */}
+                        {review.images && review.images.length > 0 && (
+                          <div className="flex gap-2">
+                            {review.images.map((img, idx) => (
+                              <ImageWithFallback
+                                key={idx}
+                                src={img}
+                                alt={`리뷰 이미지 ${idx + 1}`}
+                                className="h-20 w-20 rounded border border-gray-200 object-cover"
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        {/* 도움이 됨 */}
+                        {review.helpful > 0 && (
+                          <div className="text-xs text-gray-500">
+                            {review.helpful}명이 이 리뷰가 도움이 되었다고 했습니다.
+                          </div>
+                        )}
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <Card className="border-gray-200 p-6 text-sm text-gray-600">
+                아직 작성된 리뷰가 없습니다. 첫 번째 리뷰를 작성해 주세요!
+              </Card>
+            )}
           </TabsContent>
           <TabsContent value="shipping" className="mt-6 text-sm text-gray-600">
             <Card className="space-y-3 border-gray-200 p-6">

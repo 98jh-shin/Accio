@@ -445,12 +445,25 @@ def _reshape_product(doc: dict[str, Any]) -> dict[str, Any]:
     sizes = doc.get("sizes")
     if not isinstance(sizes, list):
         sizes = []
+    detail_imgs = doc.get("detail_img")
+    if not isinstance(detail_imgs, list):
+        detail_imgs = []
 
     stock = _safe_int(doc.get("stock"), 0)
 
     created_at = doc.get("updated_at") or doc.get("created_at")
     if created_at is None and "_id" in doc:
-        created_at = str(doc["_id"])
+        # ObjectId에서 생성 시간 추출 (ObjectId는 generation_time 속성을 가짐)
+        try:
+            from bson import ObjectId
+            if isinstance(doc["_id"], ObjectId):
+                created_at = doc["_id"].generation_time
+            else:
+                # string인 경우 ObjectId로 변환 후 시간 추출 시도
+                created_at = ObjectId(doc["_id"]).generation_time
+        except:
+            # 변환 실패 시 None으로 설정
+            created_at = None
 
     # 프론트에서 사용하는 최종 형태의 데이터로 조립한다.
     raw_id = doc.get("_id") or doc.get(
@@ -472,6 +485,7 @@ def _reshape_product(doc: dict[str, Any]) -> dict[str, Any]:
         "sizes": sizes,
         "stock": stock,
         "createdAt": created_at,
+        "detailImages": detail_imgs,
     }
 
 
@@ -823,6 +837,16 @@ async def get_product_detail(
             pass
 
     if not doc:
+        logger.warning(f"[Product Detail] Product NOT FOUND in products_v3: {product_id}")
+
+        # Fallback: products 컬렉션에서도 찾아보기
+        doc_fallback = await db["products"].find_one({"_id": obj_id})
+        if doc_fallback:
+            logger.info(f"[Product Detail] Found in products collection (fallback): {product_id}")
+            result = _reshape_product(doc_fallback)
+            result["detail_img"] = doc_fallback.get("detail_img", "")
+            return result
+
         raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다.")
 
     # 기본 상품 정보
