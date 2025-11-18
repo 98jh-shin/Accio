@@ -270,7 +270,8 @@ export function ProductListPage() {
               variant="outline"
               size="sm"
               onClick={() => setShowFilters((prev) => !prev)}
-              className="h-9 w-[120px] md:hidden">
+              className="h-9 w-[120px] md:hidden"
+            >
               <Filter className="mr-2 h-4 w-4" />
               필터
             </Button>
@@ -278,7 +279,8 @@ export function ProductListPage() {
               value={sortBy}
               onValueChange={(value) => {
                 setSortBy(value);
-              }}>
+              }}
+            >
               <SelectTrigger className="h-9 w-[150px]">
                 <SelectValue placeholder="정렬" />
               </SelectTrigger>
@@ -299,111 +301,119 @@ export function ProductListPage() {
             </Select>
           </div>
         </div>
-      
-      <div className="grid gap-8 lg:grid-cols-[280px_1fr] lg:gap-12">
-        <div className="lg:sticky lg:top-[150px] self-start">
-          <Card
-            className={cn(
-              "w-full md:w-64 shrink-0 border-gray-200 bg-brand-main lg:max-h-[calc(100vh-128px)] lg:overflow-y-auto",
-              showFilters ? "block" : "hidden md:block"
-            )}>
-            <div className="flex items-center justify-between border-b px-5 py-4 ">
-              <h3 className="text-sm font-semibold text-gray-900">필터</h3>
-              <Button variant="ghost" size="sm" onClick={handleResetFilters}>
-                초기화
-              </Button>
-            </div>
 
-            <div className="space-y-6 px-5 py-5">
-              <div>
-                <h4 className="mb-3 flex items-center gap-2 text-sm font-medium text-gray-900">
-                  <Sparkles className="h-4 w-4" />
-                  카테고리
-                </h4>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="all-category"
-                      checked={selectedCategory === "all"}
-                      onCheckedChange={() => setSelectedCategory("all")}
-                    />
-                    <label
-                      htmlFor="all-category"
-                      className="cursor-pointer text-sm">
-                      전체
-                    </label>
+        <div className="grid gap-8 lg:grid-cols-[280px_1fr] lg:gap-12">
+          <div className="lg:sticky lg:top-[150px] self-start">
+            <Card
+              className={cn(
+                "w-full md:w-64 shrink-0 border-gray-200 bg-brand-main lg:max-h-[calc(100vh-128px)] lg:overflow-y-auto",
+                showFilters ? "block" : "hidden md:block"
+              )}
+            >
+              <div className="flex items-center justify-between border-b px-5 py-4 ">
+                <h3 className="text-sm font-semibold text-gray-900">필터</h3>
+                <Button variant="ghost" size="sm" onClick={handleResetFilters}>
+                  초기화
+                </Button>
+              </div>
+
+              <div className="space-y-6 px-5 py-5">
+                <div>
+                  <h4 className="mb-3 flex items-center gap-2 text-sm font-medium text-gray-900">
+                    <Sparkles className="h-4 w-4" />
+                    카테고리
+                  </h4>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id="all-category"
+                        checked={selectedCategory === "all"}
+                        onCheckedChange={() => setSelectedCategory("all")}
+                      />
+                      <label
+                        htmlFor="all-category"
+                        className="cursor-pointer text-sm"
+                      >
+                        전체
+                      </label>
+                    </div>
+                    {categories.length > 0 ? (
+                      categories.map((category) => (
+                        <div key={category} className="flex items-center">
+                          <Checkbox
+                            id={`cat-${category}`}
+                            checked={selectedCategory === category}
+                            onCheckedChange={() =>
+                              setSelectedCategory(category)
+                            }
+                          />
+                          <label
+                            htmlFor={`cat-${category}`}
+                            className="ml-2 cursor-pointer text-sm"
+                          >
+                            {category}
+                          </label>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-gray-400">
+                        사용 가능한 카테고리가 없습니다.
+                      </p>
+                    )}
                   </div>
-                  {categories.length > 0 ? (
-                    categories.map((category) => (
-                      <div key={category} className="flex items-center">
-                        <Checkbox
-                          id={`cat-${category}`}
-                          checked={selectedCategory === category}
-                          onCheckedChange={() => setSelectedCategory(category)}
-                        />
-                        <label
-                          htmlFor={`cat-${category}`}
-                          className="ml-2 cursor-pointer text-sm">
-                          {category}
-                        </label>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-xs text-gray-400">
-                      사용 가능한 카테고리가 없습니다.
-                    </p>
-                  )}
                 </div>
-              </div>
 
-              <div>
-                <h4 className="mb-3 text-sm font-medium text-gray-900">
-                  브랜드
-                </h4>
-                <div className="space-y-2">
-                  {brands.length > 0 ? (
-                    brands.map((brand) => (
-                      <div key={brand} className="flex items-center">
-                        <Checkbox
-                          id={`brand-${brand}`}
-                          checked={selectedBrands.includes(brand)}
-                          onCheckedChange={() => toggleBrand(brand)}
-                        />
-                        <label
-                          htmlFor={`brand-${brand}`}
-                          className="ml-2 cursor-pointer text-sm">
-                          {brand}
-                        </label>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-xs text-gray-400">
-                      사용 가능한 브랜드가 없습니다.
-                    </p>
-                  )}
+                <div>
+                  <h4 className="mb-3 text-sm font-medium text-gray-900">
+                    브랜드
+                  </h4>
+                  <div className="space-y-2">
+                    {brands.length > 0 ? (
+                      brands.map((brand) => (
+                        <div key={brand} className="flex items-center">
+                          <Checkbox
+                            id={`brand-${brand}`}
+                            checked={selectedBrands.includes(brand)}
+                            onCheckedChange={() => toggleBrand(brand)}
+                          />
+                          <label
+                            htmlFor={`brand-${brand}`}
+                            className="ml-2 cursor-pointer text-sm"
+                          >
+                            {brand}
+                          </label>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-gray-400">
+                        사용 가능한 브랜드가 없습니다.
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <h4 className="mb-3 text-sm font-medium text-gray-900">가격</h4>
-                <Slider
-                  value={priceRange}
-                  onValueChange={(next) => {
-                    setPriceRange(next as [number, number]);
-                  }}
-                  min={0}
-                  max={2000000000}
-                  step={10000}
-                  className="mb-3"
-                />
-                <div className="flex justify-between text-xs text-gray-600">
-                  <span>{priceRange[0].toLocaleString()}원</span>
-                  <span>{priceRange[1].toLocaleString()}원</span>
+                <div>
+                  <h4 className="mb-3 text-sm font-medium text-gray-900">
+                    가격
+                  </h4>
+                  <Slider
+                    value={priceRange}
+                    onValueChange={(next) => {
+                      setPriceRange(next as [number, number]);
+                    }}
+                    min={0}
+                    max={2000000000}
+                    step={10000}
+                    className="mb-3"
+                  />
+                  <div className="flex justify-between text-xs text-gray-600">
+                    <span>{priceRange[0].toLocaleString()}원</span>
+                    <span>{priceRange[1].toLocaleString()}원</span>
+                  </div>
                 </div>
               </div>
-            </div>
-          </Card>
-        </div>
+            </Card>
+          </div>
 
           <div className="flex-1">
             {status === "loading" ? (
@@ -419,7 +429,8 @@ export function ProductListPage() {
                 )}
                 <Button
                   variant="outline"
-                  onClick={() => loadProducts(1, { reset: true })}>
+                  onClick={() => loadProducts(1, { reset: true })}
+                >
                   <RefreshCw className="mr-2 h-4 w-4" />
                   다시 시도
                 </Button>
@@ -430,7 +441,8 @@ export function ProductListPage() {
                 <Button
                   variant="outline"
                   className="mt-4"
-                  onClick={() => navigate("/")}>
+                  onClick={() => navigate("/")}
+                >
                   홈으로 가기
                 </Button>
               </div>

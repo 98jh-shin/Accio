@@ -332,9 +332,10 @@ def _build_es_filters(category, category2, brand_list, min_price, max_price):
     # 검색어로 찾은 상품 중에서 카테고리, 브랜드, 가격 범위 등을 기준으로 걸러내기 위한 조건 생성기
     filters = [{"range": {"numericPrice": {"gte": min_price, "lte": max_price}}}]
     if category and category != "all":
-        filters.append({"term": {"category1": category}})
+        # category1.keyword 사용 (정확한 매칭)
+        filters.append({"term": {"category1.keyword": category}})
     if category2:
-        filters.append({"term": {"category2": category2}})
+        filters.append({"term": {"category2.keyword": category2}})
     if brand_list:
         filters.append({"terms": {"brand": brand_list}})
     return filters
