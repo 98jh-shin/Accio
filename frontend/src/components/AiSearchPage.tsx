@@ -102,6 +102,7 @@ export function AISearchPage() {
   const [searchInput, setSearchInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false); // 타이핑 효과용
   const [contentType, setContentType] = useState<ContentType>("idle");
   const [conversationId, setConversationId] = useState<string>("");
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -537,6 +538,180 @@ export function AISearchPage() {
     }
   };
 
+  // 스트리밍 방식 검색
+  const handleSearchStream = async (query: string) => {
+    const trimmed = query.trim();
+    if ((!trimmed && uploadedImages.length === 0) || isLoading) {
+      return;
+    }
+
+    const userMessage: ChatMessage = {
+      role: "user",
+      content: trimmed || "[이미지 검색]",
+      images:
+        uploadedImages.length > 0
+          ? uploadedImages.map((img) => img.preview)
+          : undefined,
+    };
+    setMessages((prev) => [...prev, userMessage]);
+    setSearchInput("");
+    setIsLoading(true);
+    setIsStreaming(true); // 스트리밍 시작
+    setIsLoadingData(true);
+    setContentType("idle");
+
+    // Assistant 메시지를 위한 임시 상태
+    let accumulatedText = "";
+
+    try {
+      // 이미지 데이터 준비
+      const imageData = await Promise.all(
+        uploadedImages.map(async (img) => ({
+          mime_type: getMimeType(img.file),
+          data: img.base64 || (await fileToBase64(img.file)),
+        }))
+      );
+
+      const requestBody: any = {
+        message: trimmed || "이 이미지와 비슷한 상품을 찾아줘",
+        conversation_id: conversationId || undefined,
+      };
+
+      if (imageData.length > 0) {
+        requestBody.images = imageData;
+      }
+
+      // Fetch를 사용한 SSE 스트리밍
+      const response = await fetch("/api/chat/stream", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      if (!response.ok) {
+        throw new Error("AI 응답 실패");
+      }
+
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+
+      if (!reader) {
+        throw new Error("스트림을 읽을 수 없습니다");
+      }
+
+      // Assistant 메시지 placeholder 추가
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: "" },
+      ]);
+
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || ""; // 마지막 불완전한 줄은 다음 반복으로
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+
+          if (line.startsWith("event:")) {
+            continue;
+          }
+
+          if (line.startsWith("data:")) {
+            const dataStr = line.substring(5).trim();
+            if (!dataStr) continue;
+
+            try {
+              const data = JSON.parse(dataStr);
+
+              if (data.text) {
+                // 텍스트 델타 수신 - 실시간 업데이트
+                accumulatedText += data.text;
+                setMessages((prev) => {
+                  const newMessages = [...prev];
+                  // 마지막 메시지 (assistant)를 업데이트
+                  const lastIndex = newMessages.length - 1;
+                  newMessages[lastIndex] = {
+                    role: "assistant",
+                    content: accumulatedText,
+                  };
+                  return newMessages;
+                });
+              } else if (data.conversation_id) {
+                // 완료 메시지
+                setConversationId(data.conversation_id);
+                localStorage.setItem(
+                  "aiSearchConversationId",
+                  data.conversation_id
+                );
+
+                // Action 처리
+                if (data.action) {
+                  handleAction(data.action);
+                }
+              } else if (data.error) {
+                // 에러 메시지
+                console.error("Stream error:", data.error);
+                setMessages((prev) => {
+                  const newMessages = [...prev];
+                  // 마지막 메시지 (assistant)를 에러 메시지로 업데이트
+                  const lastIndex = newMessages.length - 1;
+                  newMessages[lastIndex] = {
+                    role: "assistant",
+                    content: data.error,
+                  };
+                  return newMessages;
+                });
+              }
+            } catch (parseError) {
+              console.error("JSON parse error:", parseError);
+            }
+          }
+        }
+      }
+
+      // 이미지 정리
+      uploadedImages.forEach((img) => URL.revokeObjectURL(img.preview));
+      setUploadedImages([]);
+      setIsLoadingData(false); // 로딩 상태 해제
+      setIsStreaming(false); // 스트리밍 종료
+    } catch (error) {
+      console.error("AI 검색 오류:", error);
+      setIsLoadingData(false); // 에러 시에도 로딩 상태 해제
+      setIsStreaming(false); // 스트리밍 종료
+
+      let errorContent =
+        "죄송합니다. AI 응답을 가져오는 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.";
+
+      if (error instanceof Error) {
+        const axiosError = error as any;
+        if (axiosError.response?.data?.reply) {
+          errorContent = axiosError.response.data.reply;
+        } else if (axiosError.response?.data?.error_detail) {
+          errorContent += `\n\n상세 오류: ${axiosError.response.data.error_detail}`;
+        }
+      }
+
+      const errorMessage: ChatMessage = {
+        role: "assistant",
+        content: errorContent,
+      };
+      setMessages((prev) => [...prev, errorMessage]);
+    } finally {
+      setIsLoading(false);
+      setIsStreaming(false); // 스트리밍 종료 보장
+    }
+  };
+
+  // 기존 방식 검색 (백업용 - 필요시 사용)
   const handleSearch = async (query: string) => {
     const trimmed = query.trim();
     if ((!trimmed && uploadedImages.length === 0) || isLoading) {
@@ -644,7 +819,7 @@ export function AISearchPage() {
 
   const handleExampleClick = (example: string) => {
     setSearchInput(example);
-    handleSearch(example);
+    handleSearchStream(example); // 스트리밍 버전 사용
   };
 
   // 채팅 메시지 자동 스크롤
@@ -808,7 +983,7 @@ export function AISearchPage() {
     const state = location.state as { query?: string } | null;
     if (state?.query) {
       // location.state에서 전달된 검색어로 AI 챗 실행
-      handleSearch(state.query);
+      handleSearchStream(state.query); // 스트리밍 버전 사용
       // state 초기화 (뒤로가기 시 중복 실행 방지)
       navigate(location.pathname, { replace: true, state: {} });
     }
@@ -892,7 +1067,7 @@ export function AISearchPage() {
                   <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  handleSearch(searchInput);
+                  handleSearchStream(searchInput); // 스트리밍 버전 사용
                 }}
                 className="mb-8 flex w-full items-center gap-3 rounded-full border-2 border-purple-200 bg-white px-4 py-2 shadow-sm">
                 <Input
@@ -1345,51 +1520,19 @@ export function AISearchPage() {
                         ))}
                       </div>
                     )}
-                    <p className="whitespace-pre-wrap text-sm">{msg.content}</p>
+                    <p className="whitespace-pre-wrap text-sm">
+                      {msg.content}
+                      {msg.role === "assistant" && isStreaming && idx === messages.length - 1 && (
+                        <span className="typing-indicator">
+                          <span className="dot"></span>
+                          <span className="dot"></span>
+                          <span className="dot"></span>
+                        </span>
+                      )}
+                    </p>
                   </div>
                 </div>
               ))}
-
-              {isLoading && (
-                <div className="flex justify-start">
-                  <div className="rounded-lg bg-gray-100 p-3">
-                    <div className="mb-2 flex items-center gap-2">
-                      <div
-                        className="flex h-5 w-5 items-center justify-center rounded-full"
-                        style={{
-                          background:
-                            "linear-gradient(to right, #f2641d, #fff)",
-                        }}>
-                        <Sparkles className="h-3 w-3 text-white" />
-                      </div>
-                      <span className="text-xs text-gray-500">
-                        AI 어시스턴트
-                      </span>
-                    </div>
-                    <div
-                      key={animationStep}
-                      className="flex items-center justify-center"
-                      style={{
-                        width: "200px",
-                        height: "120px",
-                        animation: "slideInRight 4.5s ease-in-out forwards",
-                      }}>
-                      <Lottie
-                        animationData={
-                          animationStep === 0
-                            ? main2Animation
-                            : animationStep === 1
-                            ? ai_main1Animation
-                            : lastAnimation
-                        }
-                        loop={true}
-                        autoplay={true}
-                        style={{ width: "100%", height: "100%" }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
 
               <div ref={messagesEndRef} />
             </div>
@@ -1423,7 +1566,7 @@ export function AISearchPage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (searchInput.trim() || uploadedImages.length > 0) {
-                  handleSearch(searchInput.trim());
+                  handleSearchStream(searchInput.trim()); // 스트리밍 버전 사용
                 }
               }}
               className="flex flex-col gap-2">

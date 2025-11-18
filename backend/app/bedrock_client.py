@@ -5,7 +5,7 @@ import logging
 import os
 import time
 import asyncio
-from typing import List, Dict, Any, Optional, Callable
+from typing import List, Dict, Any, Optional, Callable, AsyncGenerator
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
@@ -291,6 +291,313 @@ class BedrockClient:
             "response": "처리 중 문제가 발생했습니다. 다시 시도해주세요.",
             "tool_calls": tool_calls_history,
             "stop_reason": "max_iterations"
+        }
+
+    async def chat_with_tools_stream(
+        self,
+        messages: List[Dict[str, str]],
+        tools: List[Dict[str, Any]],
+        tool_handlers: Dict[str, Callable],
+        max_iterations: int = 5,
+        temperature: float = 0.4,
+        max_tokens: int = 2000,
+        enable_caching: bool = True
+    ) -> AsyncGenerator[Dict[str, Any], None]:
+        """
+        Tool Use를 지원하는 스트리밍 채팅
+
+        Yields:
+            {"type": "text_delta", "text": "토큰"} - 텍스트 스트리밍
+            {"type": "tool_use", "tool_name": "...", "tool_input": {...}} - Tool 호출
+            {"type": "tool_result", "tool_name": "...", "result": {...}} - Tool 결과
+            {"type": "done", "stop_reason": "...", "usage": {...}} - 완료
+            {"type": "error", "error": "..."} - 에러
+        """
+        # System 메시지 추출
+        system_prompt = ""
+        conversation_messages = []
+
+        for msg in messages:
+            if msg["role"] == "system":
+                system_prompt = msg["content"]
+            else:
+                conversation_messages.append({
+                    "role": msg["role"],
+                    "content": [{"text": msg["content"]}]
+                })
+
+        # Tool Use 루프
+        tool_calls_history = []
+        iteration = 0
+
+        while iteration < max_iterations:
+            iteration += 1
+            logger.info(f"[Bedrock Stream] Iteration {iteration}/{max_iterations}")
+
+            try:
+                # Rate limiting
+                current_time = time.time()
+                time_since_last_call = current_time - self.last_api_call_time
+                if time_since_last_call < self.min_call_interval:
+                    wait_time = self.min_call_interval - time_since_last_call
+                    logger.debug(f"[Bedrock Stream] Rate limiting: waiting {wait_time:.2f}s")
+                    await asyncio.sleep(wait_time)
+
+                # Request 구성
+                request_params = {
+                    "modelId": self.model_id,
+                    "messages": conversation_messages,
+                    "inferenceConfig": {
+                        "temperature": temperature,
+                        "maxTokens": max_tokens
+                    }
+                }
+
+                # System prompt 추가
+                if system_prompt:
+                    if enable_caching:
+                        request_params["system"] = [
+                            {"text": system_prompt},
+                            {"cachePoint": {"type": "default"}}
+                        ]
+                        if iteration == 1:
+                            logger.info(f"[Bedrock Stream] Prompt Caching enabled")
+                    else:
+                        request_params["system"] = [{"text": system_prompt}]
+
+                # Tools 추가
+                if tools:
+                    request_params["toolConfig"] = {
+                        "tools": tools
+                    }
+
+                # Streaming API 호출
+                max_retries = 3
+                retry_delay = 2.0
+
+                for retry in range(max_retries):
+                    try:
+                        response_stream = self.client.converse_stream(**request_params)
+                        self.last_api_call_time = time.time()
+                        break
+                    except ClientError as e:
+                        error_code = e.response.get('Error', {}).get('Code', '')
+                        if error_code == 'ThrottlingException':
+                            if retry < max_retries - 1:
+                                wait_time = retry_delay * (2 ** retry)
+                                logger.warning(f"[Bedrock Stream] ThrottlingException: waiting {wait_time:.1f}s before retry {retry+1}/{max_retries}")
+                                await asyncio.sleep(wait_time)
+                            else:
+                                logger.error(f"[Bedrock Stream] ThrottlingException: max retries reached")
+                                raise
+                        else:
+                            raise
+
+                # 스트림 처리
+                content_blocks = []
+                final_text = ""
+                stop_reason = None
+                usage_info = {}
+
+                stream = response_stream.get('stream')
+                if stream:
+                    for event in stream:
+                        # 메타데이터 (usage)
+                        if 'metadata' in event:
+                            usage_info = event['metadata'].get('usage', {})
+
+                        # Content block 시작
+                        if 'contentBlockStart' in event:
+                            block_start = event['contentBlockStart']
+                            if 'toolUse' in block_start.get('start', {}):
+                                tool_use = block_start['start']['toolUse']
+                                tool_use_id = tool_use['toolUseId']
+                                tool_name = tool_use['name']
+                                content_blocks.append({
+                                    "toolUse": {
+                                        "toolUseId": tool_use_id,
+                                        "name": tool_name,
+                                        "input": ""  # String으로 초기화
+                                    }
+                                })
+                                logger.info(f"[Bedrock Stream] Tool use started: {tool_name}")
+
+                        # Content block delta (텍스트 스트리밍)
+                        if 'contentBlockDelta' in event:
+                            delta = event['contentBlockDelta']['delta']
+
+                            # 텍스트 델타
+                            if 'text' in delta:
+                                text_chunk = delta['text']
+                                final_text += text_chunk
+
+                                # 텍스트 스트리밍 전송
+                                yield {
+                                    "type": "text_delta",
+                                    "text": text_chunk
+                                }
+
+                            # Tool input delta
+                            if 'toolUse' in delta:
+                                tool_input_json = delta['toolUse'].get('input', '')
+                                if content_blocks and 'toolUse' in content_blocks[-1]:
+                                    if 'input' not in content_blocks[-1]['toolUse']:
+                                        content_blocks[-1]['toolUse']['input'] = ''
+                                    content_blocks[-1]['toolUse']['input'] += tool_input_json
+
+                        # Content block 종료
+                        if 'contentBlockStop' in event:
+                            pass  # Content block 완성됨
+
+                        # 메시지 종료
+                        if 'messageStop' in event:
+                            stop_reason = event['messageStop'].get('stopReason')
+                            logger.info(f"[Bedrock Stream] Stop reason: {stop_reason}")
+
+                # Usage 로깅
+                cache_read = usage_info.get("cacheReadInputTokens", 0)
+                cache_write = usage_info.get("cacheWriteInputTokens", 0)
+                input_tokens = usage_info.get("inputTokens", 0)
+                output_tokens = usage_info.get("outputTokens", 0)
+                total_tokens = usage_info.get("totalTokens", 0)
+
+                if cache_read > 0:
+                    logger.info(f"[Bedrock Stream] 💾 Cache HIT ({cache_read:,} tokens) | In: {input_tokens:,}, Out: {output_tokens:,}, Total: {total_tokens:,}")
+                elif cache_write > 0:
+                    logger.info(f"[Bedrock Stream] 💾 Cache MISS (writing {cache_write:,} tokens) | In: {input_tokens:,}, Out: {output_tokens:,}, Total: {total_tokens:,}")
+                else:
+                    logger.info(f"[Bedrock Stream] 📊 Tokens | In: {input_tokens:,}, Out: {output_tokens:,}, Total: {total_tokens:,}")
+
+                # Tool input string을 dict로 변환
+                for block in content_blocks:
+                    if "toolUse" in block and isinstance(block["toolUse"].get("input"), str):
+                        input_str = block["toolUse"]["input"]
+                        if input_str:
+                            try:
+                                block["toolUse"]["input"] = json.loads(input_str)
+                            except json.JSONDecodeError as e:
+                                logger.error(f"[Bedrock Stream] Failed to parse tool input: {e}")
+                                block["toolUse"]["input"] = {}
+                        else:
+                            block["toolUse"]["input"] = {}
+
+                # Content blocks를 대화에 추가
+                if final_text:
+                    content_blocks.insert(0, {"text": final_text})
+
+                conversation_messages.append({
+                    "role": "assistant",
+                    "content": content_blocks
+                })
+
+                # Tool use 처리
+                if stop_reason == "tool_use":
+                    logger.info(f"[Bedrock Stream] 🔧 Tool use detected - executing tools...")
+                    tool_results = []
+
+                    for block in content_blocks:
+                        if "toolUse" in block:
+                            tool_use = block["toolUse"]
+                            tool_name = tool_use["name"]
+                            tool_use_id = tool_use["toolUseId"]
+                            tool_input = tool_use.get("input", {})
+
+                            logger.info(f"[Bedrock Stream] 🔧 Tool called: {tool_name}")
+                            logger.info(f"[Bedrock Stream] Tool input: {json.dumps(tool_input, ensure_ascii=False)}")
+
+                            # Tool 호출 알림
+                            yield {
+                                "type": "tool_use",
+                                "tool_name": tool_name,
+                                "tool_input": tool_input
+                            }
+
+                            # Tool 실행
+                            if tool_name in tool_handlers:
+                                try:
+                                    handler = tool_handlers[tool_name]
+                                    tool_result = await handler(**tool_input)
+
+                                    tool_calls_history.append({
+                                        "name": tool_name,
+                                        "input": tool_input,
+                                        "result": tool_result
+                                    })
+
+                                    tool_results.append({
+                                        "toolResult": {
+                                            "toolUseId": tool_use_id,
+                                            "content": [{"json": tool_result}]
+                                        }
+                                    })
+
+                                    logger.info(f"[Bedrock Stream] ✅ Tool executed: {tool_name}")
+
+                                    # Tool 결과 알림
+                                    yield {
+                                        "type": "tool_result",
+                                        "tool_name": tool_name,
+                                        "result": tool_result
+                                    }
+
+                                except Exception as e:
+                                    logger.error(f"[Bedrock Stream] Tool execution error: {e}", exc_info=True)
+                                    tool_results.append({
+                                        "toolResult": {
+                                            "toolUseId": tool_use_id,
+                                            "content": [{"text": f"Error: {str(e)}"}],
+                                            "status": "error"
+                                        }
+                                    })
+
+                                    yield {
+                                        "type": "tool_error",
+                                        "tool_name": tool_name,
+                                        "error": str(e)
+                                    }
+                            else:
+                                logger.warning(f"[Bedrock Stream] Unknown tool: {tool_name}")
+                                tool_results.append({
+                                    "toolResult": {
+                                        "toolUseId": tool_use_id,
+                                        "content": [{"text": f"Unknown tool: {tool_name}"}],
+                                        "status": "error"
+                                    }
+                                })
+
+                    # Tool 결과를 다음 메시지로 추가
+                    conversation_messages.append({
+                        "role": "user",
+                        "content": tool_results
+                    })
+
+                    logger.info(f"[Bedrock Stream] 🔄 Tool results sent to LLM - continuing conversation...")
+                    # 다음 반복 계속
+                    continue
+
+                # 최종 응답 완료
+                logger.info(f"[Bedrock Stream] 💬 Final response completed")
+                yield {
+                    "type": "done",
+                    "stop_reason": stop_reason,
+                    "usage": usage_info,
+                    "tool_calls": tool_calls_history
+                }
+                return
+
+            except Exception as e:
+                logger.error(f"[Bedrock Stream] Error: {e}", exc_info=True)
+                yield {
+                    "type": "error",
+                    "error": str(e)
+                }
+                return
+
+        # Max iterations 도달
+        logger.warning(f"[Bedrock Stream] Max iterations ({max_iterations}) reached")
+        yield {
+            "type": "error",
+            "error": "처리 중 문제가 발생했습니다. 다시 시도해주세요."
         }
 
 

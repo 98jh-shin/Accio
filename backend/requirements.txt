@@ -13,6 +13,9 @@ python-multipart==0.0.6
 
 # CORS
 
+# SSE (Server-Sent Events)
+sse-starlette==1.6.5
+
 # Testing
 pytest==7.4.4
 pytest-asyncio==0.23.3
