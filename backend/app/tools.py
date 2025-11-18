@@ -1374,7 +1374,7 @@ class ToolHandlers:
 
             # Elasticsearch 검색
             result = await self.es.search(
-                index="products_v2_vector",
+                index="products_vector",
                 body=search_body
             )
 

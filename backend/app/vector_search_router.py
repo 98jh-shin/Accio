@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/products/vector", tags=["vector_search"])
 
 # 설정
-VECTOR_INDEX = "products_v2_vector"
+VECTOR_INDEX = "products_vector"
 EMBEDDING_DIMENSION = 1024  # Bedrock Titan V2 기본 차원
 TITAN_MODEL_ID = "amazon.titan-embed-text-v2:0"
 MAX_TEXT_LENGTH = 8000
