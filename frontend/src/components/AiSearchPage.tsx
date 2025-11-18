@@ -610,72 +610,77 @@ export function AISearchPage() {
 
       let buffer = "";
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || ""; // 마지막 불완전한 줄은 다음 반복으로
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || ""; // 마지막 불완전한 줄은 다음 반복으로
 
-        for (const line of lines) {
-          if (!line.trim()) continue;
+          for (const line of lines) {
+            if (!line.trim()) continue;
 
-          if (line.startsWith("event:")) {
-            continue;
-          }
+            if (line.startsWith("event:")) {
+              continue;
+            }
 
-          if (line.startsWith("data:")) {
-            const dataStr = line.substring(5).trim();
-            if (!dataStr) continue;
+            if (line.startsWith("data:")) {
+              const dataStr = line.substring(5).trim();
+              if (!dataStr) continue;
 
-            try {
-              const data = JSON.parse(dataStr);
+              try {
+                const data = JSON.parse(dataStr);
 
-              if (data.text) {
-                // 텍스트 델타 수신 - 실시간 업데이트
-                accumulatedText += data.text;
-                setMessages((prev) => {
-                  const newMessages = [...prev];
-                  // 마지막 메시지 (assistant)를 업데이트
-                  const lastIndex = newMessages.length - 1;
-                  newMessages[lastIndex] = {
-                    role: "assistant",
-                    content: accumulatedText,
-                  };
-                  return newMessages;
-                });
-              } else if (data.conversation_id) {
-                // 완료 메시지
-                setConversationId(data.conversation_id);
-                localStorage.setItem(
-                  "aiSearchConversationId",
-                  data.conversation_id
-                );
+                if (data.text) {
+                  // 텍스트 델타 수신 - 실시간 업데이트
+                  accumulatedText += data.text;
+                  setMessages((prev) => {
+                    const newMessages = [...prev];
+                    // 마지막 메시지 (assistant)를 업데이트
+                    const lastIndex = newMessages.length - 1;
+                    newMessages[lastIndex] = {
+                      role: "assistant",
+                      content: accumulatedText,
+                    };
+                    return newMessages;
+                  });
+                } else if (data.conversation_id) {
+                  // 완료 메시지
+                  setConversationId(data.conversation_id);
+                  localStorage.setItem(
+                    "aiSearchConversationId",
+                    data.conversation_id
+                  );
 
-                // Action 처리
-                if (data.action) {
-                  handleAction(data.action);
+                  // Action 처리
+                  if (data.action) {
+                    handleAction(data.action);
+                  }
+                } else if (data.error) {
+                  // 에러 메시지
+                  console.error("Stream error:", data.error);
+                  setMessages((prev) => {
+                    const newMessages = [...prev];
+                    // 마지막 메시지 (assistant)를 에러 메시지로 업데이트
+                    const lastIndex = newMessages.length - 1;
+                    newMessages[lastIndex] = {
+                      role: "assistant",
+                      content: data.error,
+                    };
+                    return newMessages;
+                  });
                 }
-              } else if (data.error) {
-                // 에러 메시지
-                console.error("Stream error:", data.error);
-                setMessages((prev) => {
-                  const newMessages = [...prev];
-                  // 마지막 메시지 (assistant)를 에러 메시지로 업데이트
-                  const lastIndex = newMessages.length - 1;
-                  newMessages[lastIndex] = {
-                    role: "assistant",
-                    content: data.error,
-                  };
-                  return newMessages;
-                });
+              } catch (parseError) {
+                console.error("JSON parse error:", parseError);
               }
-            } catch (parseError) {
-              console.error("JSON parse error:", parseError);
             }
           }
         }
+      } finally {
+        // 스트림 리더 정리 (메모리 누수 방지)
+        reader.cancel();
       }
 
       // 이미지 정리
