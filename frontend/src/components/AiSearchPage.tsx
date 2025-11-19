@@ -584,7 +584,7 @@ export function AISearchPage() {
       }
 
       // Fetch를 사용한 SSE 스트리밍
-      const response = await fetch("/api/chat/stream", {
+      const response = await fetch(`${API_URL}/api/chat/stream`, {
         method: "POST",
         credentials: "include",
         headers: {
