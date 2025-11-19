@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState, useCallback } from "react";
+﻿import { useEffect, useRef, useState, useCallback, startTransition } from "react";
 import {
   Sparkles,
   Loader2,
@@ -564,6 +564,8 @@ export function AISearchPage() {
 
     // Assistant 메시지를 위한 임시 상태
     let accumulatedText = "";
+    let isDoneEventReceived = false;
+    let pendingAction: any = null;
 
     try {
       // 이미지 데이터 준비
@@ -650,16 +652,17 @@ export function AISearchPage() {
                     return newMessages;
                   });
                 } else if (data.conversation_id) {
-                  // 완료 메시지
+                  // 완료 메시지 - action을 즉시 처리하지 않고 저장
                   setConversationId(data.conversation_id);
                   localStorage.setItem(
                     "aiSearchConversationId",
                     data.conversation_id
                   );
 
-                  // Action 처리
+                  // Action을 저장만 하고 스트림 종료 후 처리
                   if (data.action) {
-                    handleAction(data.action);
+                    pendingAction = data.action;
+                    isDoneEventReceived = true;
                   }
                 } else if (data.error) {
                   // 에러 메시지
@@ -683,7 +686,20 @@ export function AISearchPage() {
         }
       } finally {
         // 스트림 리더 정리 (메모리 누수 방지)
-        reader.cancel();
+        try {
+          reader.cancel();
+        } catch (cancelError) {
+          console.error("Reader cancel error:", cancelError);
+        }
+      }
+
+      // 스트림 완전히 종료 후 action 처리
+      // while 루프가 완전히 끝났고, reader도 정리되었으므로 안전하게 처리
+      if (isDoneEventReceived && pendingAction) {
+        // React.startTransition으로 감싸서 낮은 우선순위로 처리
+        startTransition(() => {
+          handleAction(pendingAction);
+        });
       }
 
       // 이미지 정리
