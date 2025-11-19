@@ -113,6 +113,13 @@ app.include_router(seller_promotion_router, prefix="/api")
 app.include_router(seller_ordermanage_router, prefix="/api")
 app.include_router(vector_search_router, prefix="/api")
 
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy", "timestamp": time.time()}
+
+@app.get("/")
+async def root():
+    return {"message": "Mall-haebwa API is running"}
 
 @app.get("/api/chat/history/{conversation_id}")
 async def get_chat_history(user_id: str, conversation_id: str):
