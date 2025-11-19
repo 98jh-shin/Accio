@@ -36,6 +36,8 @@ import type { RecentlyViewedItem, RepeatPurchaseItem } from "./mypage-types";
 import { normalizeProductSummary } from "../utils/product-normalize";
 import { Product } from "@/types";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 const PREVIEW_COUNT = 4;
 const MIN_RANDOM_ITEMS = 4;
 const MAX_RANDOM_ITEMS = 10;
@@ -141,7 +143,7 @@ export function MyPage() {
       }
 
       const response = await fetch(
-        `/api/products/random?${params.toString()}`,
+        `${API_URL}/api/products/random?${params.toString()}`,
         {
           credentials: "include",
         }

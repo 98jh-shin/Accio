@@ -21,6 +21,8 @@ import { Card } from "./ui/card";
 import { Separator } from "./ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 const DEFAULT_COLOR = "기본";
 const DEFAULT_SIZE = "기본";
 
@@ -167,7 +169,7 @@ export function ProductDetailPage() {
 
     const loadProduct = async () => {
       try {
-        const response = await fetch(`/api/products/${productId}`, {
+        const response = await fetch(`${API_URL}/api/products/${productId}`, {
           signal: controller.signal,
           credentials: "include",
         });

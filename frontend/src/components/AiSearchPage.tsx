@@ -28,6 +28,8 @@ import ai_main1Animation from "../assets/ai_main1.json";
 import lastAnimation from "../assets/last.json";
 import "./AiSearchPage.css";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
@@ -242,7 +244,7 @@ export function AISearchPage() {
         limit: "20",
       });
 
-      const response = await fetch(`/api/products/search?${params}`, {
+      const response = await fetch(`${API_URL}/api/products/search?${params}`, {
         credentials: "include",
       });
 
@@ -425,7 +427,7 @@ export function AISearchPage() {
                   page: "1",
                   limit: "20",
                 });
-                const response = await fetch(`/api/products/search?${params}`, {
+                const response = await fetch(`${API_URL}/api/products/search?${params}`, {
                   credentials: "include",
                 });
                 if (!response.ok) return { query: q, products: [] };

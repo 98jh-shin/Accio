@@ -18,6 +18,8 @@ import {
 import { Slider } from "./ui/slider";
 import { cn } from "./ui/utils";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 type FetchStatus = "idle" | "loading" | "error";
 
 const PAGE_SIZE = 20;
@@ -102,7 +104,7 @@ export function ProductListPage() {
         }
 
         const response = await fetch(
-          `/api/products/search?${params.toString()}`,
+          `${API_URL}/api/products/search?${params.toString()}`,
           {
             credentials: "include",
           }

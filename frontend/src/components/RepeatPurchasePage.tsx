@@ -9,6 +9,8 @@ import { useAppState } from "../context/app-state";
 import { User as UserIcon } from "lucide-react";
 import { Product } from "@/types";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 const MIN_RANDOM_ITEMS = 6;
 const MAX_RANDOM_ITEMS = 12;
 
@@ -32,7 +34,7 @@ const formatDate = (iso: string) => {
 
 const fetchRandomProducts = async (limit: number) => {
   const params = new URLSearchParams({ limit: String(limit) });
-  const response = await fetch(`/api/products/random?${params.toString()}`, {
+  const response = await fetch(`${API_URL}/api/products/random?${params.toString()}`, {
     credentials: "include",
   });
 

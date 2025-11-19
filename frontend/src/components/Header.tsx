@@ -14,6 +14,8 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import mallLogo from "../assets/Accio.svg";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 interface HeaderProps {
   isFixed?: boolean;
   hideHeader?: boolean;
@@ -53,7 +55,7 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
     let isMounted = true;
     const fetchCategories = async () => {
       try {
-        const res = await fetch(`/api/products/categories`, {
+        const res = await fetch(`${API_URL}/api/products/categories`, {
           credentials: "include",
         });
         if (!res.ok) throw new Error(`Failed: ${res.status}`);
