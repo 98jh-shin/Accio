@@ -9,6 +9,8 @@ import { Input } from "./ui/input";
 import { Separator } from "./ui/separator";
 import axios from "axios";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 export function SignupPage() {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
@@ -72,7 +74,7 @@ export function SignupPage() {
     setIsLoading(true);
     try {
       const response = await axios.post(
-        "/api/auth/register",
+        `${API_URL}/api/auth/register`,
         {
           email: form.email,
           password: form.password,

@@ -194,7 +194,7 @@ export function MyPage() {
     setRecentLoading(true);
     try {
       // Redis에서 최근 본 상품 조회
-      const response = await fetch("/api/users/recently-viewed", {
+      const response = await fetch(`${API_URL}/api/users/recently-viewed`, {
         credentials: "include",
       });
 
@@ -278,7 +278,7 @@ export function MyPage() {
   const handleConfirmClear = useCallback(async () => {
     setIsClearing(true);
     try {
-      const response = await fetch("/api/users/recently-viewed", {
+      const response = await fetch(`${API_URL}/api/users/recently-viewed`, {
         method: "DELETE",
         credentials: "include",
       });

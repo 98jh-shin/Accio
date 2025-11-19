@@ -274,7 +274,7 @@ export function AISearchPage() {
     setDataError(null);
 
     try {
-      const response = await fetch("/api/orders", {
+      const response = await fetch(`${API_URL}/api/orders`, {
         credentials: "include",
       });
 
@@ -304,7 +304,7 @@ export function AISearchPage() {
     setDataError(null);
 
     try {
-      const response = await fetch("/api/cart/", {
+      const response = await fetch(`${API_URL}/api/cart/`, {
         credentials: "include",
       });
 
@@ -334,7 +334,7 @@ export function AISearchPage() {
     setDataError(null);
 
     try {
-      const response = await fetch("/api/wishlist/list", {
+      const response = await fetch(`${API_URL}/api/wishlist/list`, {
         credentials: "include",
       });
 
@@ -584,6 +584,7 @@ export function AISearchPage() {
       }
 
       // Fetch를 사용한 SSE 스트리밍
+        const STREAM_URL = 'https://api.mall-haebwa.com'; // ALB 직접
       const response = await fetch(`${API_URL}/api/chat/stream`, {
         method: "POST",
         credentials: "include",
@@ -761,7 +762,7 @@ export function AISearchPage() {
       }
 
       // 백엔드 API 호출
-      const response = await fetch("/api/chat", {
+      const response = await fetch(`${API_URL}/api/chat`, {
         method: "POST",
         credentials: "include",
         headers: {

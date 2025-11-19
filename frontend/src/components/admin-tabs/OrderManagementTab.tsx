@@ -3,6 +3,8 @@ import { AlertTriangle, Truck, Check, X as XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 type OrderStatus = "pending" | "shipping" | "completed" | "canceled";
 
 type SellerOrder = {
@@ -90,7 +92,7 @@ export function OrderManagementTab() {
   // 주문 대시보드 로드
   const loadOrderDashboard = useCallback(async () => {
     try {
-      const response = await fetch("/api/seller/orders/dashboard", {
+      const response = await fetch(`${API_URL}/api/seller/orders/dashboard`, {
         credentials: "include",
       });
       if (!response.ok) throw new Error("주문 대시보드 조회 실패");

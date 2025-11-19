@@ -4,6 +4,8 @@ import { Card } from "../ui/card";
 import { Input } from "../ui/input";
 import { useState, useEffect } from "react";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 type CouponDiscountType = "percentage" | "fixed";
 
 type CouponFormState = {
@@ -66,7 +68,7 @@ export function PromotionTab() {
   const loadCoupons = async () => {
     try {
       setIsLoadingCoupons(true);
-      const response = await fetch("/api/seller/coupons", {
+      const response = await fetch(`${API_URL}/api/seller/coupons`, {
         credentials: "include",
       });
 
@@ -91,7 +93,7 @@ export function PromotionTab() {
   const loadSellerProducts = async () => {
     try {
       setIsLoadingSellerProducts(true);
-      const response = await fetch("/api/seller/products?limit=500", {
+      const response = await fetch(`${API_URL}/api/seller/products?limit=500`, {
         credentials: "include",
       });
 
@@ -139,7 +141,7 @@ export function PromotionTab() {
         applicableProducts: couponForm.applicableProducts,
       };
 
-      const response = await fetch("/api/seller/coupons", {
+      const response = await fetch(`${API_URL}/api/seller/coupons`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

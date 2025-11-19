@@ -36,6 +36,8 @@ import { OrderManagementTab } from "./admin-tabs/OrderManagementTab";
 import { PromotionTab } from "./admin-tabs/PromotionTab";
 import { SettingsTab } from "./admin-tabs/SettingsTab";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 interface ChartDataPoint {
   label: string;
   value: number;
@@ -276,7 +278,7 @@ export function AdminPage() {
           const formData = new FormData();
           formData.append("file", file);
 
-          const response = await fetch("/api/seller/upload-image", {
+          const response = await fetch(`${API_URL}/api/seller/upload-image`, {
             method: "POST",
             credentials: "include",
             body: formData,

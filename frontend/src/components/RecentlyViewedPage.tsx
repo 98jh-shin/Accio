@@ -17,6 +17,8 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 const formatDate = (iso: string) => {
   const parsed = new Date(iso);
   return Number.isNaN(parsed.getTime())
@@ -45,7 +47,7 @@ export function RecentlyViewedPage() {
       // Redis에서 최근 본 상품 조회
       console.log("[Recently Viewed] 📦 Redis에서 조회 중...");
 
-      const response = await fetch("/api/users/recently-viewed", {
+      const response = await fetch(`${API_URL}/api/users/recently-viewed`, {
         credentials: "include",
       });
 
@@ -113,7 +115,7 @@ export function RecentlyViewedPage() {
   const handleConfirmClear = useCallback(async () => {
     setIsClearing(true);
     try {
-      const response = await fetch("/api/users/recently-viewed", {
+      const response = await fetch(`${API_URL}/api/users/recently-viewed`, {
         method: "DELETE",
         credentials: "include",
       });

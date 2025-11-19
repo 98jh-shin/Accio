@@ -8,6 +8,8 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { useAppState } from "../context/app-state";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 export function BecomeSellerPage() {
   const navigate = useNavigate();
   const { currentUser, setCurrentUser } = useAppState();
@@ -33,7 +35,7 @@ export function BecomeSellerPage() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/users/seller/register", {
+      const response = await fetch(`${API_URL}/api/users/seller/register`, {
         method: "POST",
         credentials: "include",
         headers: {

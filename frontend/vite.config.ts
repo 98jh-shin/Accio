@@ -3,9 +3,8 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
 export default defineConfig(({ mode }) => {
-  // Load env file based on `mode` in the current working directory.
   const env = loadEnv(mode, process.cwd(), "");
-
+  
   return {
     plugins: [react()],
     resolve: {
@@ -17,6 +16,9 @@ export default defineConfig(({ mode }) => {
     build: {
       target: "esnext",
       outDir: "build",
+    },
+    define: {
+      'import.meta.env.VITE_API_URL': JSON.stringify(env.VITE_API_URL || ''),
     },
     server: {
       port: 3000,
@@ -30,7 +32,7 @@ export default defineConfig(({ mode }) => {
       },
       proxy: {
         "/api": {
-          target: process.env.VITE_BACKEND_URL || env.VITE_BACKEND_URL || "http://localhost:8000",
+          target: env.VITE_BACKEND_URL || "http://localhost:8000",
           changeOrigin: true,
         },
       },

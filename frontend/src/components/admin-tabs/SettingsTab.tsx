@@ -6,6 +6,8 @@ import { Input } from "../ui/input";
 import { Checkbox } from "../ui/checkbox";
 import type { User } from "../../types";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 interface SettingsTabProps {
   finalUser: User;
   setCurrentUser: (user: User | null) => void;
@@ -112,7 +114,7 @@ export function SettingsTab({ finalUser, setCurrentUser }: SettingsTabProps) {
   // API 호출 함수들
   const handleUpdateSellerInfo = async () => {
     try {
-      const response = await fetch("/api/seller/settings/info", {
+      const response = await fetch(`${API_URL}/api/seller/settings/info`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -150,7 +152,7 @@ export function SettingsTab({ finalUser, setCurrentUser }: SettingsTabProps) {
     }
 
     try {
-      const response = await fetch("/api/seller/settings/account", {
+      const response = await fetch(`${API_URL}/api/seller/settings/account`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -182,7 +184,7 @@ export function SettingsTab({ finalUser, setCurrentUser }: SettingsTabProps) {
 
   const handleUpdateDeliverySettings = async () => {
     try {
-      const response = await fetch("/api/seller/settings/delivery", {
+      const response = await fetch(`${API_URL}/api/seller/settings/delivery`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -217,7 +219,7 @@ export function SettingsTab({ finalUser, setCurrentUser }: SettingsTabProps) {
 
   const handleUpdateNotifications = async () => {
     try {
-      const response = await fetch("/api/seller/settings/notifications", {
+      const response = await fetch(`${API_URL}/api/seller/settings/notifications`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -250,7 +252,7 @@ export function SettingsTab({ finalUser, setCurrentUser }: SettingsTabProps) {
 
   const handleUpdateAiAutomation = async () => {
     try {
-      const response = await fetch("/api/seller/settings/ai-automation", {
+      const response = await fetch(`${API_URL}/api/seller/settings/ai-automation`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

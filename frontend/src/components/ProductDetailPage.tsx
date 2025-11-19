@@ -230,7 +230,7 @@ export function ProductDetailPage() {
     const updateRecentlyViewed = async () => {
       try {
         // Redis에 상품 ID 저장 (최대 10개는 백엔드에서 관리)
-        await fetch("/api/users/recently-viewed", {
+        await fetch(`${API_URL}/api/users/recently-viewed`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

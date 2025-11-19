@@ -25,6 +25,8 @@ import { Textarea } from "./ui/textarea";
 import { Switch } from "./ui/switch";
 import { parse } from "path";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 const categories = [
   "가구/인테리어",
   "디지털/가전",
@@ -65,7 +67,7 @@ export function AddProductPage() {
     }
 
     try {
-      const reponse = await fetch("/api/seller/products", {
+      const reponse = await fetch(`${API_URL}/api/seller/products`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -121,7 +123,7 @@ export function AddProductPage() {
           const formData = new FormData();
           formData.append("file", file);
 
-          const response = await fetch("/api/seller/upload-image", {
+          const response = await fetch(`${API_URL}/api/seller/upload-image`, {
             method: "POST",
             credentials: "include",
             body: formData,
@@ -221,7 +223,7 @@ ${
     setGeneratingField("imageAnalysis");
 
     try {
-      const response = await fetch("/api/seller/ai/generate-description", {
+      const response = await fetch(`${API_URL}/api/seller/ai/generate-description`, {
         method: "POST",
         credentials: "include",
         headers: {

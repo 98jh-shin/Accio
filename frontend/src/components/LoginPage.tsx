@@ -10,6 +10,8 @@ import { Input } from "./ui/input";
 import { Separator } from "./ui/separator";
 import axios from "axios";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -38,7 +40,7 @@ export function LoginPage() {
     setIsLoading(true);
     try {
       const response = await axios.post(
-        "/api/auth/login",
+        `${API_URL}/api/auth/login`,
         {
           email,
           password,

@@ -10,6 +10,8 @@ import { Checkbox } from "./ui/checkbox";
 import { Separator } from "./ui/separator";
 import { ImageWithFallback } from "./figma/ImageWithFallback";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 export function WishlistPage() {
   const navigate = useNavigate();
   const { addToCart } = useAppState();
@@ -28,7 +30,7 @@ export function WishlistPage() {
 
   const loadWishlist = async () => {
     try {
-      const res = await fetch("/api/wishlist/list", {
+      const res = await fetch(`${API_URL}/api/wishlist/list`, {
         credentials: "include",
       });
 
@@ -53,7 +55,7 @@ export function WishlistPage() {
 
   const handleRemove = async (productId: string) => {
     try {
-      const res = await fetch(`/api/wishlist/remove/${productId}`, {
+      const res = await fetch(`${API_URL}/api/wishlist/remove/${productId}`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -93,7 +95,7 @@ export function WishlistPage() {
         .filter(Boolean);
 
       for (const item of selectedProducts) {
-        await fetch(`/api/wishlist/remove/${item.product.id}`, {
+        await fetch(`${API_URL}/api/wishlist/remove/${item.product.id}`, {
           method: "DELETE",
           credentials: "include",
         });

@@ -11,6 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { useEffect, useState } from "react";
 import { DeliveryTrackingModal } from "./DeliveryTrackingModal";
 
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
 interface OrderItem {
   product_id: string;
   product_name: string;
@@ -52,7 +54,7 @@ export function OrderHistoryPage() {
   useEffect(() => {
     async function fetchOrders() {
       try {
-        const response = await fetch("/api/orders", {
+        const response = await fetch(`${API_URL}/api/orders`, {
           credentials: "include",
         });
 
