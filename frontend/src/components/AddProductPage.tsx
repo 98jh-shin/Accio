@@ -568,7 +568,7 @@ ${
 
             {images.length === 0 ? (
               <div className="flex h-40 items-center justify-center rounded border border-dashed border-gray-300 bg-gray-50 text-sm text-gray-500">
-                이미지 업로드 기능은 추후 연동 예정입니다.
+                이미지를 추가해주세요 (최대 5장)
               </div>
             ) : (
               <div className="grid gap-4 md:grid-cols-3">

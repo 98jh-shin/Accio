@@ -3,8 +3,19 @@ from botocore.exceptions import ClientError
 import os
 from typing import BinaryIO
 import logging
+from dotenv import load_dotenv
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# .env 파일 경로 명시적으로 지정 (프로젝트 루트)
+env_path = Path(__file__).parent.parent.parent / '.env'
+load_dotenv(dotenv_path=env_path)
+
+# 환경 변수 로드 확인 (디버그)
+logger.info(f"Loading .env from: {env_path}")
+logger.info(f"AWS_ACCESS_KEY_ID exists: {bool(os.getenv('AWS_ACCESS_KEY_ID'))}")
+logger.info(f"AWS_SECRET_ACCESS_KEY exists: {bool(os.getenv('AWS_SECRET_ACCESS_KEY'))}")
 
 class S3Client:
     def __init__(self):
@@ -65,6 +76,15 @@ class S3Client:
           except ClientError as e:
               logger.error(f"Error deleting file from S3: {e}")
               return False
-          
-s3_client = S3Client()
+
+# S3 클라이언트 초기화
+try:
+    s3_client = S3Client()
+    logger.info("✓ S3 Client initialized successfully")
+    logger.info(f"  - Bucket: {s3_client.bucket_name}")
+    logger.info(f"  - Region: {os.getenv('AWS_S3_REGION', 'ap-northeast-2')}")
+except Exception as e:
+    logger.error(f"✗ S3 Client initialization failed: {e}")
+    logger.warning("  Image upload functionality will be unavailable")
+    s3_client = None
 
