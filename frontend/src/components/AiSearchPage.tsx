@@ -681,10 +681,14 @@ export function AISearchPage() {
       } finally {
         // 스트림 리더 정리 (메모리 누수 방지)
         try {
-          await reader.cancel();
-          reader.releaseLock();
-        } catch (cancelError) {
-          console.error("Reader cleanup error:", cancelError);
+          try {
+            await reader.cancel();
+          } finally {
+            // cancel 실패해도 lock은 반드시 해제
+            reader.releaseLock();
+          }
+        } catch (error) {
+          console.error("Reader cleanup error:", error);
         }
       }
 

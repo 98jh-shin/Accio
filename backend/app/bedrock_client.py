@@ -470,7 +470,9 @@ class BedrockClient:
                     # 스트림 리소스 정리
                     if stream and hasattr(stream, 'close'):
                         try:
-                            stream.close()
+                            # 이미 닫힌 스트림은 건너뛰기
+                            if not getattr(stream, 'closed', False):
+                                stream.close()
                         except Exception as e:
                             logger.warning(f"[Bedrock Stream] Failed to close stream: {e}")
 
@@ -557,7 +559,7 @@ class BedrockClient:
                                     yield {
                                         "type": "tool_result",
                                         "tool_name": tool_name,
-                                        "tool_input": tool_input,
+                                        "tool_input": tool_input or {},
                                         "result": tool_result
                                     }
 
