@@ -21,11 +21,11 @@ class RedisClient:
         # TTL 설정 (환경변수에서 읽기, 없으면 기본값)
         self.ttl_conversations = int(os.getenv("REDIS_TTL_CONVERSATIONS", 604800))  # 7일
 
-        print(f"\n{'='*60}")
-        print("[Redis] Initializing Redis Client...")
-        print(f"[Redis] Redis URL: {self.redis_url}")
-        print(f"[Redis] TTL - Conversations: {self.ttl_conversations}s ({self.ttl_conversations//86400}d)")
-        print(f"{'='*60}\n")
+        logger.info(f"\n{'='*60}")
+        logger.info("[Redis] Initializing Redis Client...")
+        logger.info(f"[Redis] Redis URL: {self.redis_url}")
+        logger.info(f"[Redis] TTL - Conversations: {self.ttl_conversations}s ({self.ttl_conversations//86400}d)")
+        logger.info(f"{'='*60}\n")
 
     async def connect(self):
         """Redis에 연결"""
@@ -37,10 +37,10 @@ class RedisClient:
             )
             # 연결 테스트
             await self.redis.ping()
-            print("[Redis] ✓ Successfully connected to Redis")
+            logger.info("[Redis] ✓ Successfully connected to Redis")
             return True
         except Exception as e:
-            print(f"[Redis] ✗ Failed to connect to Redis: {e}")
+            logger.error(f"[Redis] ✗ Failed to connect to Redis: {e}")
             self.redis = None
             return False
 
@@ -48,7 +48,7 @@ class RedisClient:
         """Redis 연결 종료"""
         if self.redis:
             await self.redis.close()
-            print("[Redis] Disconnected from Redis")
+            logger.info("[Redis] Disconnected from Redis")
 
     # ========================
     # 대화 히스토리 관련 메서드 (user_id 기반)
@@ -209,13 +209,12 @@ class RedisClient:
             if data:
                 items = json.loads(data)
                 item_count = len(items) if items else 0
-                print(f"[Redis] 🚀 최근 본 상품 캐시 히트: user {user_id}, {item_count}개 상품")
+                logger.info(f"[Redis] 🚀 최근 본 상품 캐시 히트: user {user_id}, {item_count}개 상품")
                 return items
-            print(f"[Redis] 📦 캐시 미스: user {user_id}, DB에서 조회 필요")
+            logger.info(f"[Redis] 📦 캐시 미스: user {user_id}, DB에서 조회 필요")
             return None
         except Exception as e:
-            logger.error(f"Error getting recently viewed for {user_id}: {e}")
-            print(f"[Redis] ❌ 캐시 조회 실패: user {user_id}, Error: {e}")
+            logger.error(f"[Redis] ❌ 캐시 조회 실패: user {user_id}, Error: {e}")
             return None
 
     async def set_recently_viewed(self, user_id: str, items: List[Dict]) -> bool:
@@ -244,11 +243,10 @@ class RedisClient:
                 json.dumps(items, ensure_ascii=False, default=str)
             )
             item_count = len(items) if items else 0
-            print(f"[Redis] 💾 최근 본 상품 캐시 저장: user {user_id}, {item_count}개 상품, TTL 1시간")
+            logger.info(f"[Redis] 💾 최근 본 상품 캐시 저장: user {user_id}, {item_count}개 상품, TTL 1시간")
             return True
         except Exception as e:
-            logger.error(f"Error setting recently viewed for {user_id}: {e}")
-            print(f"[Redis] ❌ 최근 본 상품 캐시 저장 실패: user {user_id}, Error: {e}")
+            logger.error(f"[Redis] ❌ 최근 본 상품 캐시 저장 실패: user {user_id}, Error: {e}")
             return False
 
     async def delete_recently_viewed(self, user_id: str) -> bool:
@@ -268,14 +266,12 @@ class RedisClient:
             key = f"recently_viewed:{user_id}"
             result = await self.redis.delete(key)
             if result:
-                print(f"[Redis] 🗑️ 최근 본 상품 캐시 삭제: user {user_id}")
-                logger.info(f"Deleted recently viewed cache for user {user_id}")
+                logger.info(f"[Redis] 🗑️ 최근 본 상품 캐시 삭제: user {user_id}")
             else:
-                print(f"[Redis] ℹ️ 삭제할 캐시 없음: user {user_id}")
+                logger.info(f"[Redis] ℹ️ 삭제할 캐시 없음: user {user_id}")
             return True
         except Exception as e:
-            logger.error(f"Error deleting recently viewed for {user_id}: {e}")
-            print(f"[Redis] ❌ 캐시 삭제 실패: user {user_id}, Error: {e}")
+            logger.error(f"[Redis] ❌ 캐시 삭제 실패: user {user_id}, Error: {e}")
             return False
 
     # ========================

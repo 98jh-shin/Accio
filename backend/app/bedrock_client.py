@@ -412,59 +412,67 @@ class BedrockClient:
                 usage_info = {}
 
                 stream = response_stream.get('stream')
-                if stream:
-                    for event in stream:
-                        # 메타데이터 (usage)
-                        if 'metadata' in event:
-                            usage_info = event['metadata'].get('usage', {})
+                try:
+                    if stream:
+                        for event in stream:
+                            # 메타데이터 (usage)
+                            if 'metadata' in event:
+                                usage_info = event['metadata'].get('usage', {})
 
-                        # Content block 시작
-                        if 'contentBlockStart' in event:
-                            block_start = event['contentBlockStart']
-                            if 'toolUse' in block_start.get('start', {}):
-                                tool_use = block_start['start']['toolUse']
-                                tool_use_id = tool_use['toolUseId']
-                                tool_name = tool_use['name']
-                                content_blocks.append({
-                                    "toolUse": {
-                                        "toolUseId": tool_use_id,
-                                        "name": tool_name,
-                                        "input": ""  # String으로 초기화
+                            # Content block 시작
+                            if 'contentBlockStart' in event:
+                                block_start = event['contentBlockStart']
+                                if 'toolUse' in block_start.get('start', {}):
+                                    tool_use = block_start['start']['toolUse']
+                                    tool_use_id = tool_use['toolUseId']
+                                    tool_name = tool_use['name']
+                                    content_blocks.append({
+                                        "toolUse": {
+                                            "toolUseId": tool_use_id,
+                                            "name": tool_name,
+                                            "input": ""  # String으로 초기화
+                                        }
+                                    })
+                                    logger.info(f"[Bedrock Stream] Tool use started: {tool_name}")
+
+                            # Content block delta (텍스트 스트리밍)
+                            if 'contentBlockDelta' in event:
+                                delta = event['contentBlockDelta']['delta']
+
+                                # 텍스트 델타
+                                if 'text' in delta:
+                                    text_chunk = delta['text']
+                                    final_text += text_chunk
+
+                                    # 텍스트 스트리밍 전송
+                                    yield {
+                                        "type": "text_delta",
+                                        "text": text_chunk
                                     }
-                                })
-                                logger.info(f"[Bedrock Stream] Tool use started: {tool_name}")
 
-                        # Content block delta (텍스트 스트리밍)
-                        if 'contentBlockDelta' in event:
-                            delta = event['contentBlockDelta']['delta']
+                                # Tool input delta
+                                if 'toolUse' in delta:
+                                    tool_input_json = delta['toolUse'].get('input', '')
+                                    if content_blocks and 'toolUse' in content_blocks[-1]:
+                                        if 'input' not in content_blocks[-1]['toolUse']:
+                                            content_blocks[-1]['toolUse']['input'] = ''
+                                        content_blocks[-1]['toolUse']['input'] += tool_input_json
 
-                            # 텍스트 델타
-                            if 'text' in delta:
-                                text_chunk = delta['text']
-                                final_text += text_chunk
+                            # Content block 종료
+                            if 'contentBlockStop' in event:
+                                pass  # Content block 완성됨
 
-                                # 텍스트 스트리밍 전송
-                                yield {
-                                    "type": "text_delta",
-                                    "text": text_chunk
-                                }
-
-                            # Tool input delta
-                            if 'toolUse' in delta:
-                                tool_input_json = delta['toolUse'].get('input', '')
-                                if content_blocks and 'toolUse' in content_blocks[-1]:
-                                    if 'input' not in content_blocks[-1]['toolUse']:
-                                        content_blocks[-1]['toolUse']['input'] = ''
-                                    content_blocks[-1]['toolUse']['input'] += tool_input_json
-
-                        # Content block 종료
-                        if 'contentBlockStop' in event:
-                            pass  # Content block 완성됨
-
-                        # 메시지 종료
-                        if 'messageStop' in event:
-                            stop_reason = event['messageStop'].get('stopReason')
-                            logger.info(f"[Bedrock Stream] Stop reason: {stop_reason}")
+                            # 메시지 종료
+                            if 'messageStop' in event:
+                                stop_reason = event['messageStop'].get('stopReason')
+                                logger.info(f"[Bedrock Stream] Stop reason: {stop_reason}")
+                finally:
+                    # 스트림 리소스 정리
+                    if stream and hasattr(stream, 'close'):
+                        try:
+                            stream.close()
+                        except Exception as e:
+                            logger.warning(f"[Bedrock Stream] Failed to close stream: {e}")
 
                 # Usage 로깅
                 cache_read = usage_info.get("cacheReadInputTokens", 0)

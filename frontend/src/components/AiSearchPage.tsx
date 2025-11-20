@@ -681,9 +681,10 @@ export function AISearchPage() {
       } finally {
         // 스트림 리더 정리 (메모리 누수 방지)
         try {
-          reader.cancel();
+          await reader.cancel();
+          reader.releaseLock();
         } catch (cancelError) {
-          console.error("Reader cancel error:", cancelError);
+          console.error("Reader cleanup error:", cancelError);
         }
       }
 
