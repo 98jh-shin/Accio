@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState, useCallback, startTransition } from "react";
+﻿import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Sparkles,
   Loader2,
@@ -406,10 +406,6 @@ export function AISearchPage() {
             action.params.results &&
             typeof action.params.results === "object"
           ) {
-            console.log(
-              "Using multi-search results from Tool:",
-              action.params.results
-            );
             setMultiSearchResults(action.params.results);
             if (queries.length > 0) {
               setSelectedMultiCategory(queries[0]);
@@ -564,8 +560,9 @@ export function AISearchPage() {
 
     // Assistant 메시지를 위한 임시 상태
     let accumulatedText = "";
-    let isDoneEventReceived = false;
-    let pendingAction: any = null;
+
+    // 이미지 참조 저장 (에러 시에도 정리 보장)
+    const imagesToCleanup = [...uploadedImages];
 
     try {
       // 이미지 데이터 준비
@@ -586,7 +583,6 @@ export function AISearchPage() {
       }
 
       // Fetch를 사용한 SSE 스트리밍
-        const STREAM_URL = 'https://api.mall-haebwa.com'; // ALB 직접
       const response = await fetch(`${API_URL}/api/chat/stream`, {
         method: "POST",
         credentials: "include",
@@ -651,19 +647,16 @@ export function AISearchPage() {
                     };
                     return newMessages;
                   });
+                } else if (data.action) {
+                  // Action 수신 - 즉시 화면에 표시 (백엔드에서 변환 완료)
+                  handleAction(data.action);
                 } else if (data.conversation_id) {
-                  // 완료 메시지 - action을 즉시 처리하지 않고 저장
+                  // 완료 메시지 - conversation_id 저장
                   setConversationId(data.conversation_id);
                   localStorage.setItem(
                     "aiSearchConversationId",
                     data.conversation_id
                   );
-
-                  // Action을 저장만 하고 스트림 종료 후 처리
-                  if (data.action) {
-                    pendingAction = data.action;
-                    isDoneEventReceived = true;
-                  }
                 } else if (data.error) {
                   // 에러 메시지
                   console.error("Stream error:", data.error);
@@ -693,45 +686,44 @@ export function AISearchPage() {
         }
       }
 
-      // 스트림 완전히 종료 후 action 처리
-      // while 루프가 완전히 끝났고, reader도 정리되었으므로 안전하게 처리
-      if (isDoneEventReceived && pendingAction) {
-        // React.startTransition으로 감싸서 낮은 우선순위로 처리
-        startTransition(() => {
-          handleAction(pendingAction);
-        });
-      }
-
-      // 이미지 정리
-      uploadedImages.forEach((img) => URL.revokeObjectURL(img.preview));
-      setUploadedImages([]);
-      setIsLoadingData(false); // 로딩 상태 해제
-      setIsStreaming(false); // 스트리밍 종료
+      // 스트림 완료 - action은 이미 즉시 처리됨
+      // 추가 처리 불필요
     } catch (error) {
       console.error("AI 검색 오류:", error);
-      setIsLoadingData(false); // 에러 시에도 로딩 상태 해제
-      setIsStreaming(false); // 스트리밍 종료
 
       let errorContent =
         "죄송합니다. AI 응답을 가져오는 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.";
 
+      // Fetch API 에러 처리
       if (error instanceof Error) {
-        const axiosError = error as any;
-        if (axiosError.response?.data?.reply) {
-          errorContent = axiosError.response.data.reply;
-        } else if (axiosError.response?.data?.error_detail) {
-          errorContent += `\n\n상세 오류: ${axiosError.response.data.error_detail}`;
-        }
+        errorContent = error.message || errorContent;
       }
 
-      const errorMessage: ChatMessage = {
-        role: "assistant",
-        content: errorContent,
-      };
-      setMessages((prev) => [...prev, errorMessage]);
+      // 에러 메시지 추가 (이미 assistant placeholder가 있으면 업데이트, 없으면 추가)
+      setMessages((prev) => {
+        const lastMessage = prev[prev.length - 1];
+        if (lastMessage && lastMessage.role === "assistant") {
+          // 이미 있는 메시지 업데이트
+          const newMessages = [...prev];
+          newMessages[newMessages.length - 1] = {
+            role: "assistant",
+            content: errorContent,
+          };
+          return newMessages;
+        } else {
+          // 새 메시지 추가
+          return [...prev, { role: "assistant", content: errorContent }];
+        }
+      });
     } finally {
+      // 이미지 메모리 정리 (항상 실행)
+      imagesToCleanup.forEach((img) => URL.revokeObjectURL(img.preview));
+      setUploadedImages([]);
+
+      // 상태 정리
       setIsLoading(false);
-      setIsStreaming(false); // 스트리밍 종료 보장
+      setIsLoadingData(false);
+      setIsStreaming(false);
     }
   };
 

@@ -323,6 +323,183 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
 
     messages.append({"role": "user", "content": user_content})
 
+    # Tool 결과를 Action으로 변환하는 함수
+    async def create_action_from_tool(tool_name: str, tool_result: dict, tool_input: dict):
+        """Tool 실행 결과를 프론트엔드 Action으로 변환"""
+
+        # 장바구니 추가 관련 Tool들
+        if tool_name in ["add_to_cart", "add_multiple_to_cart", "add_recommended_to_cart", "add_from_recent_search"]:
+            if tool_result.get("success"):
+                try:
+                    cart_data = await tool_handlers_instance.get_cart(user_id)
+                    return {
+                        "type": "VIEW_CART",
+                        "params": {
+                            "items": cart_data.get("items", []),
+                            "total_items": cart_data.get("total_items", 0),
+                            "total_amount": cart_data.get("total_amount", 0),
+                            "message": tool_result.get("message")
+                        }
+                    }
+                except Exception as cart_error:
+                    from app.config.messages import ErrorMessages
+                    error_detail = ErrorMessages.get_dev_detail("cart_refresh_error", error=str(cart_error))
+                    logger.error(f"[Chat Stream] {error_detail}", exc_info=True)
+                    return {
+                        "type": "CHAT",
+                        "params": {
+                            "message": tool_result.get("message"),
+                            "error": ErrorMessages.get_message("cart_refresh_error", error=str(cart_error))
+                        }
+                    }
+            else:
+                return {
+                    "type": "CHAT",
+                    "params": {
+                        "error": tool_result.get("error")
+                    }
+                }
+
+        # 상품 검색
+        elif tool_name == "search_products":
+            return {
+                "type": "SEARCH",
+                "params": {
+                    "query": tool_input.get("query"),
+                    "products": tool_result.get("products", [])
+                }
+            }
+
+        # 다중 상품 검색
+        elif tool_name == "multi_search_products":
+            return {
+                "type": "MULTISEARCH",
+                "params": {
+                    "queries": tool_result.get("queries", []),
+                    "main_query": tool_result.get("main_query", ""),
+                    "results": tool_result.get("results", {})
+                }
+            }
+
+        # 의미 기반 검색
+        elif tool_name == "semantic_search":
+            items = tool_result.get("items", [])
+            products = []
+            for item in items:
+                products.append({
+                    "id": item.get("product_id", ""),
+                    "name": item.get("name", ""),
+                    "price": item.get("price", 0),
+                    "category": item.get("category", ""),
+                    "brand": item.get("brand", ""),
+                    "image": item.get("image", ""),
+                    "rating": item.get("rating", 0),
+                    "reviewCount": item.get("reviewCount", 0)
+                })
+            return {
+                "type": "SEARCH",
+                "params": {
+                    "query": tool_input.get("query", "의미 기반 검색"),
+                    "products": products
+                }
+            }
+
+        # 장바구니 조회
+        elif tool_name == "get_cart":
+            return {
+                "type": "VIEW_CART",
+                "params": {
+                    "items": tool_result.get("items", []),
+                    "total_items": tool_result.get("total_items", 0),
+                    "total_amount": tool_result.get("total_amount", 0),
+                    "error": tool_result.get("error")
+                }
+            }
+
+        # 주문 내역 조회
+        elif tool_name == "get_orders":
+            return {
+                "type": "VIEW_ORDERS",
+                "params": {
+                    "orders": tool_result.get("orders", []),
+                    "error": tool_result.get("error")
+                }
+            }
+
+        # 찜 목록 조회
+        elif tool_name == "get_wishlist":
+            return {
+                "type": "VIEW_WISHLIST",
+                "params": {
+                    "items": tool_result.get("items", []),
+                    "error": tool_result.get("error")
+                }
+            }
+
+        # 최근 본 상품
+        elif tool_name == "get_recently_viewed":
+            items = tool_result.get("items", [])
+            products = []
+            for item in items:
+                products.append({
+                    "id": item.get("product_id"),
+                    "name": item.get("name"),
+                    "price": item.get("price", 0),
+                    "category": item.get("category", ""),
+                    "brand": item.get("brand", ""),
+                    "image": item.get("image", ""),
+                    "rating": item.get("rating", 0),
+                    "reviewCount": item.get("reviewCount", 0)
+                })
+            return {
+                "type": "VIEW_RECENTLY_VIEWED",
+                "params": {
+                    "products": products,
+                    "total": tool_result.get("total", 0),
+                    "error": tool_result.get("error")
+                }
+            }
+
+        # 재주문 검색
+        elif tool_name == "search_orders_by_product":
+            orders = tool_result.get("orders", [])
+            products = []
+            for order in orders:
+                matched_item = order.get("matched_item", {})
+                if matched_item:
+                    products.append({
+                        "id": matched_item.get("product_id"),
+                        "name": matched_item.get("product_name"),
+                        "price": matched_item.get("price", 0),
+                        "image": matched_item.get("image_url"),
+                        "order_id": order.get("order_id"),
+                        "order_date": order.get("created_at"),
+                        "order_amount": order.get("amount")
+                    })
+            return {
+                "type": "VIEW_REORDER_OPTIONS",
+                "params": {
+                    "products": products,
+                    "total": tool_result.get("total", 0),
+                    "keyword": tool_result.get("keyword", ""),
+                    "year": tool_result.get("year_searched"),
+                    "error": tool_result.get("error")
+                }
+            }
+
+        # 주문 상세 조회
+        elif tool_name == "get_order_detail":
+            return {
+                "type": "VIEW_ORDER_DETAIL",
+                "params": {
+                    "order": tool_result.get("order"),
+                    "error": tool_result.get("error")
+                }
+            }
+
+        # 기타 Tool (action 불필요)
+        return None
+
     # SSE 스트리밍 생성기
     async def event_generator():
         accumulated_text = ""
@@ -353,206 +530,33 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                     }
 
                 elif event_type == "tool_use":
-                    # Tool 사용 알림
-                    tool_name = event.get("tool_name")
-                    tool_input = event.get("tool_input")
-
-                    yield {
-                        "event": "tool_use",
-                        "data": json.dumps({
-                            "tool_name": tool_name,
-                            "tool_input": tool_input
-                        }, ensure_ascii=False)
-                    }
+                    # Tool 사용 알림 - 프론트엔드로 전송하지 않음 (action 이벤트로 통합됨)
+                    pass
 
                 elif event_type == "tool_result":
-                    # Tool 결과
+                    # Tool 결과 → 즉시 Action 생성 및 전송
                     tool_name = event.get("tool_name")
                     tool_result = event.get("result")
+                    tool_input = event.get("tool_input", {})
 
                     tool_calls.append({
                         "name": tool_name,
-                        "input": event.get("tool_input", {}),
+                        "input": tool_input,
                         "result": tool_result
                     })
 
-                    yield {
-                        "event": "tool_result",
-                        "data": json.dumps({
-                            "tool_name": tool_name,
-                            "result": tool_result
-                        }, ensure_ascii=False)
-                    }
+                    # Tool 결과를 Action으로 변환하여 즉시 전송
+                    immediate_action = await create_action_from_tool(tool_name, tool_result, tool_input)
+                    if immediate_action:
+                        yield {
+                            "event": "action",
+                            "data": json.dumps({
+                                "action": immediate_action
+                            }, ensure_ascii=False)
+                        }
 
                 elif event_type == "done":
-                    # 완료
-                    tool_calls_from_stream = event.get("tool_calls", [])
-
-                    # Action 생성 (기존 로직과 동일)
-                    add_to_cart_tool = None
-                    for tool in tool_calls_from_stream:
-                        if tool["name"] in ["add_to_cart", "add_multiple_to_cart", "add_recommended_to_cart", "add_from_recent_search"]:
-                            add_to_cart_tool = tool
-                            break
-
-                    if add_to_cart_tool:
-                        tool_result = add_to_cart_tool.get("result", {})
-                        if tool_result.get("success"):
-                            try:
-                                cart_data = await tool_handlers_instance.get_cart(user_id)
-                                action = {
-                                    "type": "VIEW_CART",
-                                    "params": {
-                                        "items": cart_data.get("items", []),
-                                        "total_items": cart_data.get("total_items", 0),
-                                        "total_amount": cart_data.get("total_amount", 0),
-                                        "message": tool_result.get("message")
-                                    }
-                                }
-                            except Exception as cart_error:
-                                from app.config.messages import ErrorMessages
-                                error_detail = ErrorMessages.get_dev_detail("cart_refresh_error", error=str(cart_error))
-                                logger.error(f"[Chat Stream] {error_detail}", exc_info=True)
-                                action = {
-                                    "type": "CHAT",
-                                    "params": {
-                                        "message": tool_result.get("message"),
-                                        "error": ErrorMessages.get_message("cart_refresh_error", error=str(cart_error))
-                                    }
-                                }
-                        else:
-                            action = {
-                                "type": "CHAT",
-                                "params": {
-                                    "error": tool_result.get("error")
-                                }
-                            }
-                    elif tool_calls_from_stream:
-                        last_tool = tool_calls_from_stream[-1]
-                        tool_name = last_tool["name"]
-                        tool_result = last_tool.get("result", {})
-
-                        if tool_name == "search_products":
-                            action = {
-                                "type": "SEARCH",
-                                "params": {
-                                    "query": last_tool["input"].get("query"),
-                                    "products": tool_result.get("products", [])
-                                }
-                            }
-                        elif tool_name == "multi_search_products":
-                            action = {
-                                "type": "MULTISEARCH",
-                                "params": {
-                                    "queries": tool_result.get("queries", []),
-                                    "main_query": tool_result.get("main_query", ""),
-                                    "results": tool_result.get("results", {})
-                                }
-                            }
-                        elif tool_name == "semantic_search":
-                            items = tool_result.get("items", [])
-                            products = []
-                            for item in items:
-                                products.append({
-                                    "id": item.get("product_id", ""),
-                                    "name": item.get("name", ""),
-                                    "price": item.get("price", 0),
-                                    "category": item.get("category", ""),
-                                    "brand": item.get("brand", ""),
-                                    "image": item.get("image", ""),
-                                    "rating": item.get("rating", 0),
-                                    "reviewCount": item.get("reviewCount", 0)
-                                })
-                            action = {
-                                "type": "SEARCH",
-                                "params": {
-                                    "query": last_tool["input"].get("query", "의미 기반 검색"),
-                                    "products": products
-                                }
-                            }
-                        elif tool_name == "get_cart":
-                            action = {
-                                "type": "VIEW_CART",
-                                "params": {
-                                    "items": tool_result.get("items", []),
-                                    "total_items": tool_result.get("total_items", 0),
-                                    "total_amount": tool_result.get("total_amount", 0),
-                                    "error": tool_result.get("error")
-                                }
-                            }
-                        elif tool_name == "get_orders":
-                            action = {
-                                "type": "VIEW_ORDERS",
-                                "params": {
-                                    "orders": tool_result.get("orders", []),
-                                    "error": tool_result.get("error")
-                                }
-                            }
-                        elif tool_name == "get_wishlist":
-                            action = {
-                                "type": "VIEW_WISHLIST",
-                                "params": {
-                                    "items": tool_result.get("items", []),
-                                    "error": tool_result.get("error")
-                                }
-                            }
-                        elif tool_name == "get_recently_viewed":
-                            items = tool_result.get("items", [])
-                            products = []
-                            for item in items:
-                                products.append({
-                                    "id": item.get("product_id"),
-                                    "name": item.get("name"),
-                                    "price": item.get("price", 0),
-                                    "category": item.get("category", ""),
-                                    "brand": item.get("brand", ""),
-                                    "image": item.get("image", ""),
-                                    "rating": item.get("rating", 0),
-                                    "reviewCount": item.get("reviewCount", 0)
-                                })
-                            action = {
-                                "type": "VIEW_RECENTLY_VIEWED",
-                                "params": {
-                                    "products": products,
-                                    "total": tool_result.get("total", 0),
-                                    "error": tool_result.get("error")
-                                }
-                            }
-                        elif tool_name == "search_orders_by_product":
-                            orders = tool_result.get("orders", [])
-                            products = []
-                            for order in orders:
-                                matched_item = order.get("matched_item", {})
-                                if matched_item:
-                                    products.append({
-                                        "id": matched_item.get("product_id"),
-                                        "name": matched_item.get("product_name"),
-                                        "price": matched_item.get("price", 0),
-                                        "image": matched_item.get("image_url"),
-                                        "order_id": order.get("order_id"),
-                                        "order_date": order.get("created_at"),
-                                        "order_amount": order.get("amount")
-                                    })
-                            action = {
-                                "type": "VIEW_REORDER_OPTIONS",
-                                "params": {
-                                    "products": products,
-                                    "total": tool_result.get("total", 0),
-                                    "keyword": tool_result.get("keyword", ""),
-                                    "year": tool_result.get("year_searched"),
-                                    "error": tool_result.get("error")
-                                }
-                            }
-                        elif tool_name == "get_order_detail":
-                            order = tool_result.get("order")
-                            action = {
-                                "type": "VIEW_ORDER_DETAIL",
-                                "params": {
-                                    "order": order,
-                                    "error": tool_result.get("error")
-                                }
-                            }
-
+                    # 완료 - conversation_id만 전송 (action은 이미 tool_result에서 처리됨)
                     # Redis에 대화 저장
                     if user_id:
                         try:
@@ -570,7 +574,6 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                         "event": "done",
                         "data": json.dumps({
                             "conversation_id": conv_id,
-                            "action": action,
                             "processing_time_ms": processing_time
                         }, ensure_ascii=False)
                     }

@@ -549,6 +549,7 @@ class BedrockClient:
                                     yield {
                                         "type": "tool_result",
                                         "tool_name": tool_name,
+                                        "tool_input": tool_input,
                                         "result": tool_result
                                     }
 
