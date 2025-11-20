@@ -531,7 +531,9 @@ export function AISearchPage() {
       case "CHAT":
       case "ERROR":
       default:
-        // 기본적으로는 idle 상태 유지
+        // 로딩 상태 해제 (채팅 완료)
+        // contentType은 건드리지 않아 이전 화면(검색 결과 등) 유지
+        setIsLoadingData(false);
         break;
     }
   };
@@ -555,8 +557,7 @@ export function AISearchPage() {
     setSearchInput("");
     setIsLoading(true);
     setIsStreaming(true); // 스트리밍 시작
-    setIsLoadingData(true);
-    setContentType("idle");
+    // contentType과 isLoadingData는 Action에서 결정하도록 초기화하지 않음
 
     // Assistant 메시지를 위한 임시 상태
     let accumulatedText = "";
