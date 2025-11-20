@@ -94,9 +94,15 @@ class BedrockClient:
             if msg["role"] == "system":
                 system_prompt = msg["content"]
             else:
+                # content가 이미 리스트 형식이면 그대로 사용 (이미지 지원)
+                if isinstance(msg["content"], list):
+                    content = msg["content"]
+                else:
+                    content = [{"text": msg["content"]}]
+
                 conversation_messages.append({
                     "role": msg["role"],
-                    "content": [{"text": msg["content"]}]
+                    "content": content
                 })
 
         # Tool Use 루프
@@ -321,9 +327,15 @@ class BedrockClient:
             if msg["role"] == "system":
                 system_prompt = msg["content"]
             else:
+                # content가 이미 리스트 형식이면 그대로 사용 (이미지 지원)
+                if isinstance(msg["content"], list):
+                    content = msg["content"]
+                else:
+                    content = [{"text": msg["content"]}]
+
                 conversation_messages.append({
                     "role": msg["role"],
-                    "content": [{"text": msg["content"]}]
+                    "content": content
                 })
 
         # Tool Use 루프

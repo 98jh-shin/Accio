@@ -292,8 +292,36 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
     for msg in history[-CONVERSATION_HISTORY_LIMIT:]:
         messages.append(msg)
 
-    # 현재 메시지
-    messages.append({"role": "user", "content": user_message})
+    # 현재 메시지 (이미지 포함)
+    user_content = []
+
+    # 텍스트 추가
+    if user_message:
+        user_content.append({"text": user_message})
+
+    # 이미지 추가
+    if chat_request.images:
+        import base64
+        for img_data in chat_request.images:
+            try:
+                # base64 디코딩
+                image_bytes = base64.b64decode(img_data.data)
+                # mime_type에서 format 추출 (image/jpeg -> jpeg)
+                image_format = img_data.mime_type.split("/")[1] if "/" in img_data.mime_type else "jpeg"
+
+                user_content.append({
+                    "image": {
+                        "format": image_format,
+                        "source": {
+                            "bytes": image_bytes
+                        }
+                    }
+                })
+                logger.info(f"[Chat Stream] Image added: format={image_format}, size={len(image_bytes)} bytes")
+            except Exception as e:
+                logger.error(f"[Chat Stream] Failed to process image: {e}")
+
+    messages.append({"role": "user", "content": user_content})
 
     # SSE 스트리밍 생성기
     async def event_generator():
