@@ -33,6 +33,7 @@ import { DashboardTab } from "./admin-tabs/DashboardTab";
 import { ReportTab } from "./admin-tabs/ReportTab";
 import { ProductManagementTab } from "./admin-tabs/ProductManagementTab";
 import { OrderManagementTab } from "./admin-tabs/OrderManagementTab";
+import { ClaimManagementTab } from "./admin-tabs/ClaimManagementTab";
 import { PromotionTab } from "./admin-tabs/PromotionTab";
 import { SettingsTab } from "./admin-tabs/SettingsTab";
 
@@ -645,6 +646,13 @@ export function AdminPage() {
           </button>
 
           <button
+            onClick={() => setActiveMenu("claims")}
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-orange-200`}>
+            <Package className="h-5 w-5" />
+            취소/반품 관리
+          </button>
+
+          <button
             onClick={() => setActiveMenu("promotions")}
             className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-orange-200`}>
             <Tag className="h-5 w-5" />
@@ -669,6 +677,7 @@ export function AdminPage() {
             {activeMenu === "reports" && "리포트"}
             {activeMenu === "products" && "상품 관리"}
             {activeMenu === "orders" && "주문 관리"}
+            {activeMenu === "claims" && "취소/반품 관리"}
             {activeMenu === "promotions" && "프로모션"}
             {activeMenu === "settings" && "설정"}
           </h1>
@@ -721,6 +730,8 @@ export function AdminPage() {
         )}
 
         {activeMenu === "orders" && <OrderManagementTab />}
+
+        {activeMenu === "claims" && <ClaimManagementTab />}
 
         {activeMenu === "promotions" && <PromotionTab />}
 

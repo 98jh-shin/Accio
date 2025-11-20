@@ -10,6 +10,7 @@ import { MyPage } from "./components/MyPage";
 import { LoginPage } from "./components/LoginPage";
 import { SignupPage } from "./components/SignupPage";
 import { OrderHistoryPage } from "./components/OrderHistoryPage";
+import { ClaimHistoryPage } from "./components/ClaimHistoryPage";
 import { AdminPage } from "./components/AdminPage";
 import { AddProductPage } from "./components/AddProductPage";
 import { CustomerServicePage } from "./components/CustomerServicePage";
@@ -150,6 +151,7 @@ function AppRoutes() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/orders" element={<OrderHistoryPage />} />
+          <Route path="/claims" element={<ClaimHistoryPage />} />
           {/* 마이페이지용 라우트  추가 */}
           <Route path="/repeat-purchases" element={<RepeatPurchasePage />} />
           <Route path="/recently-viewed" element={<RecentlyViewedPage />} />

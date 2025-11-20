@@ -1,0 +1,404 @@
+import { useEffect, useState } from "react";
+import { Loader2, Check, X, Package } from "lucide-react";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Card } from "../ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { toast } from "sonner";
+
+const API_URL = (import.meta.env.VITE_API_URL as string) || "";
+
+interface ClaimItem {
+  product_id: string;
+  product_name: string;
+  quantity: number;
+  price: number;
+  image_url?: string;
+  selected_color?: string;
+  selected_size?: string;
+}
+
+interface Claim {
+  id: string;
+  claim_id: string;
+  type: "cancel" | "return";
+  order_id: string;
+  user_id: string;
+  items: ClaimItem[];
+  reason: string;
+  reason_detail?: string;
+  images?: string[];
+  status: "pending" | "approved" | "rejected" | "completed";
+  refund_amount: number;
+  created_at: string;
+  updated_at: string;
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  cancel: "주문 취소",
+  return: "반품",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: "처리 대기",
+  approved: "승인됨",
+  rejected: "거부됨",
+  completed: "완료",
+};
+
+const REASON_LABELS: Record<string, string> = {
+  change_mind: "단순 변심",
+  duplicate_order: "중복 주문",
+  wrong_product: "잘못된 상품 주문",
+  defective: "상품 불량/파손",
+  not_as_described: "상품 정보 상이",
+  other: "기타",
+};
+
+export function ClaimManagementTab() {
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("all");
+  const [selectedClaim, setSelectedClaim] = useState<Claim | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [showRejectModal, setShowRejectModal] = useState(false);
+
+  useEffect(() => {
+    fetchClaims();
+  }, [activeTab]);
+
+  const fetchClaims = async () => {
+    setIsLoading(true);
+    try {
+      const params = new URLSearchParams();
+
+      // 탭에 따른 필터링
+      if (activeTab === "cancel") {
+        params.append("type", "cancel");
+      } else if (activeTab === "return") {
+        params.append("type", "return");
+      } else if (activeTab === "pending") {
+        params.append("status", "pending");
+      }
+
+      const response = await fetch(
+        `${API_URL}/api/seller/claims?${params.toString()}`,
+        {
+          credentials: "include",
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("클레임 목록 조회에 실패했습니다.");
+      }
+
+      const data = await response.json();
+      setClaims(data.items || []);
+    } catch (error) {
+      console.error("클레임 조회 오류:", error);
+      toast.error("클레임 목록을 불러오는데 실패했습니다.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleApprove = async (claimId: string) => {
+    if (!window.confirm("고객 요청을 승인하시겠습니까?")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/seller/claims/${claimId}/approve`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            refund_method: "card",
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || "클레임 승인에 실패했습니다.");
+      }
+
+      toast.success("요청이 승인되었습니다.");
+      fetchClaims();
+    } catch (error) {
+      console.error("클레임 승인 오류:", error);
+      toast.error(
+        error instanceof Error ? error.message : "요청 승인에 실패했습니다."
+      );
+    }
+  };
+
+  const handleReject = async () => {
+    if (!selectedClaim || !rejectReason.trim()) {
+      toast.error("거부 사유를 입력해주세요.");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/seller/claims/${selectedClaim.id}/reject`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            rejection_reason: rejectReason,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || "클레임 거부에 실패했습니다.");
+      }
+
+      toast.success("클레임이 거부되었습니다.");
+      setShowRejectModal(false);
+      setRejectReason("");
+      setSelectedClaim(null);
+      fetchClaims();
+    } catch (error) {
+      console.error("클레임 거부 오류:", error);
+      toast.error(
+        error instanceof Error ? error.message : "클레임 거부에 실패했습니다."
+      );
+    }
+  };
+
+  const getStatusBadgeColor = (status: string) => {
+    switch (status) {
+      case "pending":
+        return "bg-yellow-100 text-yellow-800";
+      case "approved":
+        return "bg-green-100 text-green-800";
+      case "rejected":
+        return "bg-red-100 text-red-800";
+      case "completed":
+        return "bg-blue-100 text-blue-800";
+      default:
+        return "bg-gray-100 text-gray-800";
+    }
+  };
+
+  const pendingCount = claims.filter((c) => c.status === "pending").length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold text-gray-900">취소/반품 관리</h2>
+        {pendingCount > 0 && (
+          <Badge className="bg-red-500 text-white">
+            {pendingCount}건 대기중
+          </Badge>
+        )}
+      </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="all">전체</TabsTrigger>
+          <TabsTrigger value="pending">대기중</TabsTrigger>
+          <TabsTrigger value="cancel">취소 요청</TabsTrigger>
+          <TabsTrigger value="return">반품 요청</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value={activeTab} className="mt-6">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-20">
+              <Loader2 className="h-8 w-8 animate-spin text-brand-orange" />
+              <span className="ml-3 text-gray-600">불러오는 중...</span>
+            </div>
+          ) : claims.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20">
+              <Package className="mb-4 h-16 w-16 text-gray-300" />
+              <p className="text-gray-600">클레임이 없습니다.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {claims.map((claim) => (
+                <Card key={claim.id} className="p-6">
+                  <div className="mb-4 flex items-start justify-between">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Badge className="bg-brand-orange text-white">
+                          {TYPE_LABELS[claim.type]}
+                        </Badge>
+                        <Badge className={getStatusBadgeColor(claim.status)}>
+                          {STATUS_LABELS[claim.status]}
+                        </Badge>
+                      </div>
+                      <p className="mt-2 text-sm text-gray-500">
+                        클레임 번호: {claim.claim_id}
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        주문 번호: {claim.order_id}
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        신청일:{" "}
+                        {new Date(claim.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
+
+                    {claim.status === "pending" && (
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => handleApprove(claim.id)}
+                          className="bg-green-600 hover:bg-green-700"
+                        >
+                          <Check className="mr-1 h-4 w-4" />
+                          승인
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setSelectedClaim(claim);
+                            setShowRejectModal(true);
+                          }}
+                          className="text-red-600 hover:bg-red-50"
+                        >
+                          <X className="mr-1 h-4 w-4" />
+                          거부
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 상품 목록 */}
+                  <div className="mb-4 space-y-3 border-t pt-4">
+                    {claim.items.map((item, idx) => (
+                      <div key={idx} className="flex gap-3">
+                        {item.image_url && (
+                          <img
+                            src={item.image_url}
+                            alt={item.product_name}
+                            className="h-16 w-16 rounded object-cover"
+                          />
+                        )}
+                        <div className="flex-1">
+                          <p className="text-sm font-medium text-gray-900">
+                            {item.product_name}
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            {item.quantity}개 · {item.price.toLocaleString()}원
+                          </p>
+                          {(item.selected_color || item.selected_size) && (
+                            <p className="text-xs text-gray-500">
+                              {item.selected_color &&
+                                `색상: ${item.selected_color}`}
+                              {item.selected_color &&
+                                item.selected_size &&
+                                " · "}
+                              {item.selected_size &&
+                                `사이즈: ${item.selected_size}`}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 사유 */}
+                  <div className="border-t pt-4">
+                    <p className="text-sm font-medium text-gray-700">
+                      {claim.type === "cancel" ? "취소" : "반품"} 사유
+                    </p>
+                    <p className="mt-1 text-sm text-gray-600">
+                      {REASON_LABELS[claim.reason] || claim.reason}
+                    </p>
+                    {claim.reason_detail && (
+                      <p className="mt-1 text-sm text-gray-500">
+                        {claim.reason_detail}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* 증빙 사진 (반품) */}
+                  {claim.type === "return" &&
+                    claim.images &&
+                    claim.images.length > 0 && (
+                      <div className="mt-4 border-t pt-4">
+                        <p className="mb-2 text-sm font-medium text-gray-700">
+                          증빙 사진
+                        </p>
+                        <div className="flex gap-2">
+                          {claim.images.map((url, idx) => (
+                            <img
+                              key={idx}
+                              src={url}
+                              alt={`증빙 ${idx + 1}`}
+                              className="h-20 w-20 rounded object-cover"
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                  {/* 환불 금액 */}
+                  <div className="mt-4 flex items-center justify-between border-t pt-4">
+                    <span className="text-sm text-gray-600">환불 금액</span>
+                    <span className="text-lg font-semibold text-gray-900">
+                      {claim.refund_amount.toLocaleString()}원
+                    </span>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      {/* 거부 사유 모달 */}
+      {showRejectModal && selectedClaim && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
+            <h3 className="mb-4 text-lg font-bold text-gray-900">
+              클레임 거부 사유
+            </h3>
+            <p className="mb-4 text-sm text-gray-600">
+              클레임 번호: {selectedClaim.claim_id}
+            </p>
+            <textarea
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              className="w-full rounded-md border border-gray-300 px-3 py-2 focus:border-brand-orange focus:outline-none focus:ring-1 focus:ring-brand-orange"
+              rows={4}
+              placeholder="거부 사유를 입력해주세요"
+            />
+            <div className="mt-4 flex gap-3">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowRejectModal(false);
+                  setRejectReason("");
+                  setSelectedClaim(null);
+                }}
+                className="flex-1"
+              >
+                취소
+              </Button>
+              <Button
+                onClick={handleReject}
+                disabled={!rejectReason.trim()}
+                className="flex-1 bg-red-600 hover:bg-red-700"
+              >
+                거부
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

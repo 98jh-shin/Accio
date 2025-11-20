@@ -1,4 +1,4 @@
-import { Package, RotateCcw, Truck } from "lucide-react";
+import { Package, RotateCcw, Truck, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAppState } from "../context/app-state";
@@ -8,8 +8,11 @@ import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Separator } from "./ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
+import { Input } from "./ui/input";
 import { useEffect, useState } from "react";
 import { DeliveryTrackingModal } from "./DeliveryTrackingModal";
+import { CancelOrderModal } from "./CancelOrderModal";
+import { ReturnRequestModal } from "./ReturnRequestModal";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
 
@@ -23,6 +26,16 @@ interface OrderItem {
   selected_size?: string;
 }
 
+interface Claim {
+  id: string;
+  claim_id: string;
+  order_id: string;
+  type: "cancel" | "return";
+  status: "pending" | "approved" | "rejected" | "completed";
+  refund_amount: number;
+  rejection_reason?: string;
+}
+
 interface Order {
   order_id: string;
   amount: number;
@@ -33,6 +46,74 @@ interface Order {
   payment_method: string;
   approved_at: string;
   created_at: string;
+  claim?: Claim;
+}
+
+// 주문 상태를 계산하는 함수
+function getOrderStatusDisplay(order: Order): { label: string; color: string } {
+  // 클레임 상태가 있으면 우선 표시
+  if (order.claim) {
+    const { type, status: claimStatus } = order.claim;
+    const typeLabel = type === "cancel" ? "취소" : "반품";
+
+    if (claimStatus === "pending") {
+      return {
+        label: `${typeLabel} 대기중`,
+        color: "bg-yellow-100 text-yellow-600",
+      };
+    }
+    if (claimStatus === "approved") {
+      return {
+        label: `${typeLabel} 승인됨`,
+        color: "bg-green-100 text-green-600",
+      };
+    }
+    if (claimStatus === "rejected") {
+      return { label: `${typeLabel} 거부됨`, color: "bg-red-100 text-red-600" };
+    }
+    if (claimStatus === "completed") {
+      return { label: `${typeLabel} 완료`, color: "bg-blue-100 text-blue-600" };
+    }
+  }
+
+  const status = order.status?.toUpperCase();
+
+  // 명확한 상태는 그대로 표시
+  if (status === "COMPLETED") {
+    return { label: "배송 완료", color: "bg-blue-100 text-blue-600" };
+  }
+  if (status === "SHIPPING") {
+    return { label: "배송 중", color: "bg-purple-100 text-purple-600" };
+  }
+  if (status === "CANCELED") {
+    return { label: "주문 취소", color: "bg-red-100 text-red-600" };
+  }
+
+  // PAID 상태는 날짜 기반으로 예상 상태 표시
+  if (status === "PAID") {
+    try {
+      const approvedAt = new Date(order.approved_at);
+      const now = new Date();
+      const daysPassed = Math.floor(
+        (now.getTime() - approvedAt.getTime()) / (1000 * 60 * 60 * 24)
+      );
+
+      if (daysPassed < 2) {
+        return { label: "배송 준비중", color: "bg-yellow-100 text-yellow-600" };
+      } else if (daysPassed < 4) {
+        return { label: "배송 중", color: "bg-purple-100 text-purple-600" };
+      } else if (daysPassed <= 11) {
+        return { label: "배송 완료", color: "bg-blue-100 text-blue-600" };
+      } else {
+        return { label: "구매 확정", color: "bg-green-100 text-green-600" };
+      }
+    } catch (error) {
+      return { label: "결제 완료", color: "bg-emerald-100 text-emerald-600" };
+    }
+  }
+
+  // 기타 상태
+  return { label: status || "알 수 없음", color: "bg-gray-100 text-gray-600" };
 }
 
 export function OrderHistoryPage() {
@@ -41,7 +122,18 @@ export function OrderHistoryPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [deliveryModalOpen, setDeliveryModalOpen] = useState(false);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [returnModalOpen, setReturnModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+
+  // 필터 및 검색 state
+  const [dateFilter, setDateFilter] = useState<
+    "1month" | "3months" | "6months" | "all"
+  >("all");
+  const [activeTab, setActiveTab] = useState<
+    "all" | "preparing" | "shipping" | "completed" | "canceled"
+  >("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   // 페이지 마운트 시 장바구니 새로고침
   useEffect(() => {
@@ -52,18 +144,41 @@ export function OrderHistoryPage() {
   }, [currentUser, refreshCart]);
 
   useEffect(() => {
-    async function fetchOrders() {
+    async function fetchOrdersWithClaims() {
       try {
-        const response = await fetch(`${API_URL}/api/orders`, {
+        // 주문 목록 조회
+        const ordersResponse = await fetch(`${API_URL}/api/orders`, {
           credentials: "include",
         });
 
-        if (response.ok) {
-          const data = await response.json();
-          setOrders(data);
-        } else {
+        if (!ordersResponse.ok) {
           toast.error("주문 내역을 불러오는데 실패했습니다.");
+          return;
         }
+
+        const ordersData = await ordersResponse.json();
+
+        // 클레임 목록 조회
+        const claimsResponse = await fetch(`${API_URL}/api/claims`, {
+          credentials: "include",
+        });
+
+        let claimsData: Claim[] = [];
+        if (claimsResponse.ok) {
+          const claimsResult = await claimsResponse.json();
+          claimsData = claimsResult.items || [];
+        }
+
+        // 주문과 클레임 매핑
+        const ordersWithClaims = ordersData.map((order: Order) => {
+          const claim = claimsData.find((c) => c.order_id === order.order_id);
+          return {
+            ...order,
+            claim: claim || undefined,
+          };
+        });
+
+        setOrders(ordersWithClaims);
       } catch (error) {
         console.error("주문 내역 조회 실패:", error);
         toast.error("주문 내역을 불러오는데 실패했습니다.");
@@ -73,11 +188,86 @@ export function OrderHistoryPage() {
     }
 
     if (currentUser) {
-      fetchOrders();
+      fetchOrdersWithClaims();
     } else {
       setLoading(false);
     }
   }, [currentUser]);
+
+  // 필터링 로직
+  const filteredOrders = orders.filter((order) => {
+    // 기간 필터
+    const orderDate = new Date(order.approved_at);
+    const now = new Date();
+    let monthsAgo = 0;
+    if (dateFilter === "1month") monthsAgo = 1;
+    else if (dateFilter === "3months") monthsAgo = 3;
+    else if (dateFilter === "6months") monthsAgo = 6;
+
+    if (dateFilter !== "all") {
+      const targetDate = new Date(now);
+      targetDate.setMonth(targetDate.getMonth() - monthsAgo);
+      if (orderDate < targetDate) return false;
+    }
+
+    // 상태 필터
+    if (activeTab !== "all") {
+      const statusDisplay = getOrderStatusDisplay(order);
+      const label = statusDisplay.label;
+
+      if (activeTab === "preparing" && !label.includes("준비중")) return false;
+      if (
+        activeTab === "shipping" &&
+        !label.includes("배송") &&
+        !label.includes("배송 중")
+      )
+        return false;
+      if (activeTab === "completed" && !label.includes("완료")) return false;
+      if (
+        activeTab === "canceled" &&
+        !label.includes("취소") &&
+        !label.includes("반품") &&
+        !label.includes("거부")
+      )
+        return false;
+    }
+
+    // 검색 필터
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      const matchOrderId = order.order_id.toLowerCase().includes(query);
+      const matchOrderName = order.order_name.toLowerCase().includes(query);
+      const matchProductName = order.items?.some((item) =>
+        item.product_name.toLowerCase().includes(query)
+      );
+      if (!matchOrderId && !matchOrderName && !matchProductName) return false;
+    }
+
+    return true;
+  });
+
+  // 상태별 주문 개수 계산
+  const orderCounts = {
+    all: orders.length,
+    preparing: orders.filter((o) =>
+      getOrderStatusDisplay(o).label.includes("준비중")
+    ).length,
+    shipping: orders.filter((o) => {
+      const label = getOrderStatusDisplay(o).label;
+      return label.includes("배송") || label.includes("배송 중");
+    }).length,
+    completed: orders.filter((o) =>
+      getOrderStatusDisplay(o).label.includes("완료")
+    ).length,
+    canceled: orders.filter((o) => {
+      const label = getOrderStatusDisplay(o).label;
+      return (
+        label.includes("취소") ||
+        label.includes("반품") ||
+        label.includes("거부")
+      );
+    }).length,
+  };
 
   if (!currentUser) {
     return (
@@ -93,7 +283,8 @@ export function OrderHistoryPage() {
         </div>
         <Button
           className="h-11 px-8 bg-gray-900 text-white hover:bg-black"
-          onClick={() => navigate("/login")}>
+          onClick={() => navigate("/login")}
+        >
           로그인하기
         </Button>
       </div>
@@ -123,16 +314,93 @@ export function OrderHistoryPage() {
               최근 주문 내역과 배송 현황을 확인하세요.
             </p>
           </div>
-          <Button
-            variant="outline"
-            className="gap-2 text-sm"
-            onClick={() => toast.info("택배사 연동은 준비 중입니다.")}>
-            <Truck className="h-4 w-4" />
-            운송장 조회
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className="gap-2 text-sm"
+              onClick={() => navigate("/claims")}
+            >
+              <RotateCcw className="h-4 w-4" />
+              취소/반품 내역
+            </Button>
+            <Button
+              variant="outline"
+              className="gap-2 text-sm"
+              onClick={() => toast.info("택배사 연동은 준비 중입니다.")}
+            >
+              <Truck className="h-4 w-4" />
+              운송장 조회
+            </Button>
+          </div>
         </div>
 
-        {orders.length === 0 ? (
+        {/* 필터 및 검색 */}
+        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          {/* 기간 필터 */}
+          <div className="flex gap-2">
+            <Button
+              variant={dateFilter === "1month" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setDateFilter("1month")}
+              className={
+                dateFilter === "1month"
+                  ? "bg-brand-orange hover:bg-orange-600"
+                  : ""
+              }
+            >
+              1개월
+            </Button>
+            <Button
+              variant={dateFilter === "3months" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setDateFilter("3months")}
+              className={
+                dateFilter === "3months"
+                  ? "bg-brand-orange hover:bg-orange-600"
+                  : ""
+              }
+            >
+              3개월
+            </Button>
+            <Button
+              variant={dateFilter === "6months" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setDateFilter("6months")}
+              className={
+                dateFilter === "6months"
+                  ? "bg-brand-orange hover:bg-orange-600"
+                  : ""
+              }
+            >
+              6개월
+            </Button>
+            <Button
+              variant={dateFilter === "all" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setDateFilter("all")}
+              className={
+                dateFilter === "all"
+                  ? "bg-brand-orange hover:bg-orange-600"
+                  : ""
+              }
+            >
+              전체
+            </Button>
+          </div>
+
+          {/* 검색 */}
+          <div className="relative w-full md:w-80">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <Input
+              placeholder="주문번호 또는 상품명 검색"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+        </div>
+
+        {filteredOrders.length === 0 ? (
           <Card className="border-gray-200 p-12 text-center">
             <Package className="h-16 w-16 text-gray-300 mx-auto mb-4" />
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
@@ -143,21 +411,39 @@ export function OrderHistoryPage() {
             </p>
             <Button
               className="bg-gray-900 text-white hover:bg-black"
-              onClick={() => navigate("/products")}>
+              onClick={() => navigate("/products")}
+            >
               쇼핑하러 가기
             </Button>
           </Card>
         ) : (
-          <Tabs defaultValue="all" className="space-y-6">
+          <Tabs
+            value={activeTab}
+            onValueChange={(value: any) => setActiveTab(value)}
+            className="space-y-6"
+          >
             <TabsList>
-              <TabsTrigger value="all">전체</TabsTrigger>
+              <TabsTrigger value="all">전체 ({orderCounts.all})</TabsTrigger>
+              <TabsTrigger value="preparing">
+                배송준비중 ({orderCounts.preparing})
+              </TabsTrigger>
+              <TabsTrigger value="shipping">
+                배송중 ({orderCounts.shipping})
+              </TabsTrigger>
+              <TabsTrigger value="completed">
+                배송완료 ({orderCounts.completed})
+              </TabsTrigger>
+              <TabsTrigger value="canceled">
+                취소/반품 ({orderCounts.canceled})
+              </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="all" className="space-y-4">
-              {orders.map((order) => (
+            <TabsContent value={activeTab} className="space-y-4">
+              {filteredOrders.map((order) => (
                 <Card
                   key={order.order_id}
-                  className="space-y-4 border-gray-200 p-5">
+                  className="space-y-4 border-gray-200 p-5"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-xs text-gray-500">주문번호</p>
@@ -169,9 +455,14 @@ export function OrderHistoryPage() {
                       <RotateCcw className="h-4 w-4" />
                       {new Date(order.approved_at).toLocaleDateString("ko-KR")}
                     </div>
-                    <Badge className="bg-emerald-100 text-emerald-600">
-                      {order.status === "PAID" ? "결제 완료" : order.status}
-                    </Badge>
+                    {(() => {
+                      const statusDisplay = getOrderStatusDisplay(order);
+                      return (
+                        <Badge className={statusDisplay.color}>
+                          {statusDisplay.label}
+                        </Badge>
+                      );
+                    })()}
                   </div>
 
                   <Separator />
@@ -181,12 +472,14 @@ export function OrderHistoryPage() {
                       order.items.map((item, idx) => (
                         <div
                           key={`${order.order_id}-${item.product_id}-${idx}`}
-                          className="flex gap-4 border border-gray-100 p-4 hover:bg-gray-50 transition-colors">
+                          className="flex gap-4 border border-gray-100 p-4 hover:bg-gray-50 transition-colors"
+                        >
                           <div
                             className="h-20 w-20 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 cursor-pointer"
                             onClick={() =>
                               navigate(`/product/${item.product_id}`)
-                            }>
+                            }
+                          >
                             <ImageWithFallback
                               src={item.image_url || ""}
                               alt={item.product_name}
@@ -199,7 +492,8 @@ export function OrderHistoryPage() {
                                 className="text-sm font-medium text-gray-900 hover:underline cursor-pointer"
                                 onClick={() =>
                                   navigate(`/product/${item.product_id}`)
-                                }>
+                                }
+                              >
                                 {item.product_name}
                               </p>
                               <p className="text-xs text-gray-500 mt-1">
@@ -260,7 +554,8 @@ export function OrderHistoryPage() {
                           setSelectedOrder(order);
                           setDeliveryModalOpen(true);
                         }}
-                        className="flex items-center gap-1">
+                        className="flex items-center gap-1"
+                      >
                         <Truck className="h-3 w-3" />
                         배송 현황
                       </Button>
@@ -268,15 +563,17 @@ export function OrderHistoryPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          navigate("/customer-service");
-                          toast.info("환불/반품 문의를 작성해주세요.");
-                        }}>
-                        환불/반품 문의
+                          setSelectedOrder(order);
+                          setReturnModalOpen(true);
+                        }}
+                      >
+                        반품 신청
                       </Button>
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => navigate("/customer-service")}>
+                        onClick={() => navigate("/customer-service")}
+                      >
                         문의하기
                       </Button>
                       <Button
@@ -284,12 +581,10 @@ export function OrderHistoryPage() {
                         size="sm"
                         className="text-red-600 hover:text-red-700 hover:bg-red-50"
                         onClick={() => {
-                          if (
-                            window.confirm("정말로 주문을 취소하시겠습니까?")
-                          ) {
-                            toast.info("주문 취소 기능은 준비 중입니다.");
-                          }
-                        }}>
+                          setSelectedOrder(order);
+                          setCancelModalOpen(true);
+                        }}
+                      >
                         주문 취소
                       </Button>
                     </div>
@@ -309,6 +604,34 @@ export function OrderHistoryPage() {
           orderId={selectedOrder.order_id}
           approvedAt={selectedOrder.approved_at}
           orderName={selectedOrder.order_name}
+        />
+      )}
+
+      {/* 주문 취소 모달 */}
+      {selectedOrder && (
+        <CancelOrderModal
+          order={selectedOrder}
+          isOpen={cancelModalOpen}
+          onClose={() => setCancelModalOpen(false)}
+          onSuccess={() => {
+            setCancelModalOpen(false);
+            // 주문 목록 새로고침
+            window.location.reload();
+          }}
+        />
+      )}
+
+      {/* 반품 신청 모달 */}
+      {selectedOrder && (
+        <ReturnRequestModal
+          order={selectedOrder}
+          isOpen={returnModalOpen}
+          onClose={() => setReturnModalOpen(false)}
+          onSuccess={() => {
+            setReturnModalOpen(false);
+            // 주문 목록 새로고침
+            window.location.reload();
+          }}
         />
       )}
     </div>

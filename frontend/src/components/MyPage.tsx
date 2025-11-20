@@ -3,6 +3,7 @@ import {
   Heart,
   LogOut,
   Package,
+  RotateCcw,
   Settings,
   Star,
   User as UserIcon,
@@ -62,6 +63,7 @@ const formatDate = (isoDate: string) => {
 
 const AVAILABLE_MENU_PATHS = new Set([
   "/orders",
+  "/claims",
   "/wishlist",
   "/customer-service",
   "/repeat-purchases",
@@ -74,6 +76,12 @@ const menuItems = [
     title: "주문/배송 조회",
     description: "주문 기록과 배송 상태를 확인하세요.",
     path: "/orders",
+  },
+  {
+    icon: RotateCcw,
+    title: "취소/반품 내역",
+    description: "취소 및 반품 신청 현황을 확인하세요.",
+    path: "/claims",
   },
   {
     icon: Heart,
