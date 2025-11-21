@@ -23,7 +23,7 @@ import { Badge } from "./ui/badge";
 import { CartPage } from "./CartPage";
 import { WishlistPage } from "./WishlistPage";
 import { ClaimHistoryPage } from "./ClaimHistoryPage";
-import ChatMessage from "./ChatMessage";
+import ChatMessageComponent from "./ChatMessage";
 import Lottie from "lottie-react";
 import main2Animation from "../assets/main2.json";
 import ai_main1Animation from "../assets/ai_main1.json";
@@ -547,7 +547,7 @@ export function AISearchPage() {
     // Assistant 메시지를 위한 임시 상태
     let accumulatedText = "";
     let lastUpdateTime = 0;
-    const THROTTLE_MS = 16; // 30ms = 33fps, 충분히 부드러움
+    const THROTTLE_MS = 16; // 16ms = 60fps, 부드러운 스트리밍
 
     // 이미지 참조 저장 (에러 시에도 정리 보장)
     const imagesToCleanup = [...uploadedImages];
@@ -1623,7 +1623,7 @@ export function AISearchPage() {
             ref={chatContainerRef}>
             <div className="space-y-4">
               {messages.map((msg, idx) => (
-                <ChatMessage
+                <ChatMessageComponent
                   key={idx}
                   message={msg}
                   isLastMessage={idx === messages.length - 1}
