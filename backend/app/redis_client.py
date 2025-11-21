@@ -516,6 +516,78 @@ class RedisClient:
         except Exception as e:
             logger.error(f"[Redis] 캐시 저장 실패: {e}")
             return False
+        
+    async def save_conversation(self, user_id: str, conversation_id: str, messages: list) -> bool:
+        # 전체 메시지 스냅샷을 한 번에 저장하고 동일 TTL로 최신 conv_id도 기록
+        # 키: conversation:{user_id}:{conversation_id}, 최신 키: conversation:last:{user_id}
+        if not self.redis:
+            return False
+        key = f"conversation:{user_id}:{conversation_id}"
+        try:
+            await self.redis.setex(key, self.ttl_conversations, json.dumps(messages, ensure_ascii=False))
+            await self.redis.setex(f"conversation:last:{user_id}", self.ttl_conversations, conversation_id)
+            return True
+        except Exception as e:
+            logger.error(f"[Redis] save_conversation 실패: {e}")
+            return False
+
+    async def get_latest_conversation(self, user_id:str) -> tuple[Optional[str], list]:
+        # 최신 conv_id를 읽어온 뒤 해당 대화 메시지 리스트를 함께 반환
+        # 없으면 (None, []) 반환
+        if not self.redis:
+            return None, []
+        try:
+            conv_id = await self.redis.get(f"conversation:last:{user_id}")
+            if not conv_id:
+                return None, []
+            msgs = await self.get_conversation(user_id, conv_id)
+            return conv_id, msgs
+        except Exception as e:
+            logger.error(f"[Redis] get_latest_conversation 실패: {e}")
+            return None, []
+        
+    async def set_latest_conversation(self, user_id:str, conversation_id: str) -> bool:
+        # 현재 대화 ID를 "최근 대화" 키(conversation:last:{user_id})에 TTL과 함께 기록
+        # save_conversation 대신 최신 conv_id만 갱신해야 할 때 사용
+        if not self.redis:
+            return False
+        try:
+            await self.redis.setex(f"conversation:last:{user_id}", self.ttl_conversations, conversation_id)
+            return True
+        except Exception as e:
+            logger.error(f"[Redis] set_latest_conversation 실패: {e}")
+            return False
+        
+    async def set_latest_results(self, user_id: str, conversation_id: str, payload: dict, ttl: int = 86400) -> bool:
+        """
+        최신 검색/추천 결과 캐시 (action payload 전체 저장)
+        payload 예시: {"type": "SEARCH", "params": {...}} 또는 {"type": "MULTISEARCH", ...}
+        """
+        if not self.redis:
+            return False
+        try:
+            key = f"conversation:latest_results:{user_id}"
+            data = {"conversation_id": conversation_id, "payload": payload}
+            await self.redis.setex(key, ttl, json.dumps(data, ensure_ascii=False, default=str))
+            return True
+        except Exception as e:
+            logger.error(f"[Redis] set_latest_results 실패: {e}")
+            return False
+    
+    async def get_latest_results(self, user_id: str) -> tuple[Optional[str], dict]:
+        # 최신 결과 조회
+        if not self.redis:
+            return None, {}
+        try:
+            key = f"conversation:latest_results:{user_id}"
+            data = await self.redis.get(key)
+            if not data:
+                return None, {}
+            payload = json.loads(data)
+            return payload.get("conversation_id"), payload.get("payload", {})
+        except Exception as e:
+            logger.error(f"[Redis] get_latest_results 실패: {e}")
+            return None, {}
 
 
 # 글로벌 Redis 클라이언트 인스턴스

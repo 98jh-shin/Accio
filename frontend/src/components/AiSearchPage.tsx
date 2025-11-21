@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState, useCallback } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import {
   Sparkles,
   Loader2,
@@ -194,40 +194,8 @@ export function AISearchPage() {
     });
   };
 
-  // 상태 저장 함수 (상품 페이지로 이동 전)
-  const saveSearchState = useCallback(() => {
-    const stateToSave = {
-      messages,
-      products,
-      orders,
-      cartItems,
-      wishlistItems,
-      contentType,
-      currentSearchQuery,
-      conversationId,
-      multiSearchResults,
-      multiSearchQueries,
-      selectedMultiCategory,
-    };
-    sessionStorage.setItem("aiSearchState", JSON.stringify(stateToSave));
-    console.log("[AI Search] State saved to sessionStorage");
-  }, [
-    messages,
-    products,
-    orders,
-    cartItems,
-    wishlistItems,
-    contentType,
-    currentSearchQuery,
-    conversationId,
-    multiSearchResults,
-    multiSearchQueries,
-    selectedMultiCategory,
-  ]);
-
   // 상품 클릭 핸들러
   const handleProductClick = (productId: string) => {
-    saveSearchState();
     navigate(`/product/${productId}`);
   };
 
@@ -658,12 +626,8 @@ export function AISearchPage() {
                   // Action 수신 - 즉시 화면에 표시 (백엔드에서 변환 완료)
                   handleAction(data.action);
                 } else if (data.conversation_id) {
-                  // 완료 메시지 - conversation_id 저장
+                  // 완료 메시지 - conversation_id 반영
                   setConversationId(data.conversation_id);
-                  localStorage.setItem(
-                    "aiSearchConversationId",
-                    data.conversation_id
-                  );
                 } else if (data.error) {
                   // 에러 메시지
                   console.error("Stream error:", data.error);
@@ -797,10 +761,9 @@ export function AISearchPage() {
 
       const data = await response.json();
 
-      // conversation_id 저장 (localStorage에도 저장)
+      // conversation_id 저장
       if (data.conversation_id) {
         setConversationId(data.conversation_id);
-        localStorage.setItem("aiSearchConversationId", data.conversation_id);
       }
 
       const assistantReply: ChatMessage = {
@@ -857,98 +820,54 @@ export function AISearchPage() {
     }
   }, [messages]);
 
-  // 언마운트 시 (홈으로 갈 때 등 또는 뒤로가기) 상태 저장
-  useEffect(() => {
-    return () => {
-      console.log("[AI Search] Component unmounting, saving state");
-      // saveSearchState를 dependency에서 제거하여 무한 루프 방지
-      const stateToSave = {
-        messages,
-        products,
-        orders,
-        cartItems,
-        wishlistItems,
-        contentType,
-        currentSearchQuery,
-        conversationId,
-        multiSearchResults,
-        multiSearchQueries,
-        selectedMultiCategory,
-      };
-      sessionStorage.setItem("aiSearchState", JSON.stringify(stateToSave));
-      console.log("[AI Search] State saved to sessionStorage");
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // 상태 복원 (컴포넌트 마운트 시)
   useEffect(() => {
-    const restoreState = async () => {
+    const restore = async () => {
+      if (!currentUser?.id) {
+        setIsRestoringState(false);
+        return;
+      }
+      setIsRestoringState(true);
       try {
-        setIsRestoringState(true);
+        const [historyRes, resultsRes] = await Promise.all([
+          fetch(`${API_URL}/api/chat/history/latest`, {
+            credentials: "include",
+          }),
+          fetch(`${API_URL}/api/chat/latest_results`, {
+            credentials: "include",
+          }),
+        ]);
 
-        // 1. sessionStorage에서 먼저 복원 시도 (상품 페이지에서 돌아온 경우 또는 뒤로가기)
-        const savedState = sessionStorage.getItem("aiSearchState");
-        if (savedState) {
-          const state = JSON.parse(savedState);
-
-          // 상태 복원
-          if (state.messages) setMessages(state.messages);
-          if (state.products) setProducts(state.products);
-          if (state.orders) setOrders(state.orders);
-          if (state.cartItems) setCartItems(state.cartItems);
-          if (state.wishlistItems) setWishlistItems(state.wishlistItems);
-          if (state.contentType) setContentType(state.contentType);
-          if (state.currentSearchQuery)
-            setCurrentSearchQuery(state.currentSearchQuery);
-          if (state.conversationId) setConversationId(state.conversationId);
-          if (state.multiSearchResults)
-            setMultiSearchResults(state.multiSearchResults);
-          if (state.multiSearchQueries)
-            setMultiSearchQueries(state.multiSearchQueries);
-          if (state.selectedMultiCategory)
-            setSelectedMultiCategory(state.selectedMultiCategory);
-
-          // 복원 후 삭제
-          sessionStorage.removeItem("aiSearchState");
-          console.log("[AI Search] State restored from sessionStorage");
+        if (historyRes.ok) {
+          const data = await historyRes.json();
+          if (data.messages?.length) {
+            setMessages(data.messages);
+            if (data.conversation_id) setConversationId(data.conversation_id);
+          }
         }
-        // 2. Redis에서 히스토리 복원 (임시 주석 처리)
-        // localStorage에서 conversation_id 조회 후 Redis에서 복원
-        // else {
-        //   const savedConvId = localStorage.getItem('aiSearchConversationId');
-        //   if (savedConvId && currentUser?.id) {
-        //     setConversationId(savedConvId);
-        //
-        //     try {
-        //       const response = await fetch(
-        //         `/api/chat/history/${savedConvId}?user_id=${currentUser.id}`,
-        //         { credentials: 'include' }
-        //       );
-        //
-        //       if (response.ok) {
-        //         const data = await response.json();
-        //         if (data.messages && data.messages.length > 0) {
-        //           setMessages(data.messages);
-        //           console.log('[AI Search] Conversation history restored from Redis');
-        //         }
-        //       }
-        //     } catch (error) {
-        //       console.error('[AI Search] Failed to restore from Redis:', error);
-        //     }
-        //   }
-        // }
-      } catch (error) {
-        console.error("[AI Search] Failed to restore state:", error);
-        sessionStorage.removeItem("aiSearchState");
+
+        if (resultsRes.ok) {
+          const data = await resultsRes.json();
+          // 백엔드가 즉시 전송했던 Action payload를 그대로 복원
+          if (data.payload) {
+            handleAction(data.payload);
+          } else if (data.products?.length) {
+            // 구버전 호환: products 배열만 있을 때
+            setProducts(data.products);
+            if (contentType === "idle") {
+              setContentType("products");
+            }
+          }
+        }
+      } catch (e) {
+        console.error("[AI Search] restore failed", e);
       } finally {
-        // 다음 렌더링에서 플래그 해제
-        setTimeout(() => setIsRestoringState(false), 0);
+        setIsRestoringState(false);
       }
     };
 
-    restoreState();
-  }, [currentUser?.id]);
+    restore();
+  }, [contentType, currentSearchQuery, currentUser?.id]);
 
   // 컴포넌트 언마운트 시 모든 Object URL 정리 (메모리 누수 방지)
   useEffect(() => {
@@ -1011,8 +930,12 @@ export function AISearchPage() {
   useEffect(() => {
     if (isRestoringState) return; // 복원 중이면 API 호출 안 함
 
-    if (contentType === "products" && currentSearchQuery) {
-      fetchProducts(currentSearchQuery);
+    if (contentType === "products") {
+      // 이미 복원된 상품이 있으면 재호출 생략
+      if (products.length > 0) return;
+      if (currentSearchQuery) {
+        fetchProducts(currentSearchQuery);
+      }
     } else if (contentType === "orders") {
       fetchOrders();
     } else if (contentType === "cart") {
@@ -1020,7 +943,7 @@ export function AISearchPage() {
     } else if (contentType === "wishlist") {
       fetchWishlist();
     }
-  }, [contentType, currentSearchQuery, isRestoringState]);
+  }, [contentType, currentSearchQuery, isRestoringState, products.length]);
 
   // Header에서 전달된 검색어 자동 실행
   useEffect(() => {

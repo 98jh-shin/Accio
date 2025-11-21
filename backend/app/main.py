@@ -36,6 +36,7 @@ from .seller_promotion import router as seller_promotion_router
 from .claim_router import router as claim_router
 from .seller_claim import router as seller_claim_router
 from .seller_ordermanage import router as seller_ordermanage_router
+from .chat_history import router as chat_history_router
 import time
 import uuid
 import logging
@@ -116,6 +117,7 @@ app.include_router(seller_ordermanage_router, prefix="/api")
 app.include_router(vector_search_router, prefix="/api")
 app.include_router(claim_router, prefix="/api")
 app.include_router(seller_claim_router, prefix="/api")
+app.include_router(chat_history_router, prefix="/api")
 
 @app.get("/health")
 async def health_check():
@@ -318,10 +320,10 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
 사용자의 입력을 처리하고 Tool을 호출하거나 답변하세요.
 """
 
-    # 메시지 구성
+    # 메시지 구성 (LLM 입력용)
     messages = [{"role": "system", "content": system_prompt}]
 
-    # 최근 히스토리 추가
+    # Redis에서 복원한 최근 히스토리만 LLM에 전달
     for msg in history[-CONVERSATION_HISTORY_LIMIT:]:
         messages.append(msg)
 
@@ -355,6 +357,10 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                 logger.error(f"[Chat Stream] Failed to process image: {e}")
 
     messages.append({"role": "user", "content": user_content})
+
+    # Redis에 저장할 대화 스냅샷 (텍스트 기반)
+    conversation_log = history.copy()
+    conversation_log.append({"role": "user", "content": user_message})
 
     # Tool 결과를 Action으로 변환하는 함수
     async def create_action_from_tool(tool_name: str, tool_result: dict, tool_input: dict):
@@ -556,6 +562,7 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
         accumulated_text = ""
         tool_calls = []
         action = {"type": "CHAT", "params": {}}
+        assistant_entry = {"role": "assistant", "content": ""}
 
         try:
             # Bedrock 스트리밍 실행
@@ -574,6 +581,8 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                     # 텍스트 델타 전송
                     text_chunk = event.get("text", "")
                     accumulated_text += text_chunk
+                    # 대화 로그에도 누적 (최종 저장용)
+                    assistant_entry["content"] = accumulated_text
 
                     yield {
                         "event": "text",
@@ -606,16 +615,23 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                             }, ensure_ascii=False)
                         }
 
+                        # 검색/추천 결과 액션 전체를 최신 결과 캐시에 저장 (검색/멀티검색 모두 커버)
+                        if user_id:
+                            try:
+                                await redis_client.set_latest_results(user_id, conv_id, immediate_action)
+                            except Exception as e:
+                                logger.error(f"[Redis] 최신 결과 저장 실패: {e}")
+
                 elif event_type == "done":
                     # 완료 - conversation_id만 전송 (action은 이미 tool_result에서 처리됨)
-                    # Redis에 대화 저장
+                    # Redis에 대화 저장 (최신 conv_id 갱신 포함)
                     if user_id:
                         try:
-                            await redis_client.add_message(user_id, conv_id, "user", user_message)
-                            await redis_client.add_message(user_id, conv_id, "assistant", accumulated_text)
-                            logger.info(f"[Redis] 대화 저장 완료")
+                            conversation_log.append(assistant_entry)
+                            await redis_client.save_conversation(user_id, conv_id, conversation_log)
+                            logger.info("[Redis] 대화 스냅샷 저장 완료")
                         except Exception as e:
-                            logger.error(f"[Redis] 대화 저장 실패: {e}")
+                            logger.error(f"[Redis] 대화 스냅샷 저장 실패: {e}")
 
                     processing_time = int((time.time() - start_time) * 1000)
                     logger.info(f"[Chat Stream] 완료 - {processing_time}ms")
