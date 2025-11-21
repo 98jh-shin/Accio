@@ -23,6 +23,7 @@ import { Badge } from "./ui/badge";
 import { CartPage } from "./CartPage";
 import { WishlistPage } from "./WishlistPage";
 import { ClaimHistoryPage } from "./ClaimHistoryPage";
+import ChatMessage from "./ChatMessage";
 import Lottie from "lottie-react";
 import main2Animation from "../assets/main2.json";
 import ai_main1Animation from "../assets/ai_main1.json";
@@ -342,22 +343,26 @@ export function AISearchPage() {
             "Processing SEARCH action with query:",
             action.params.query
           );
-          setCurrentSearchQuery(action.params.query);
-          setContentType("products");
-          setSearchQuery(action.params.query);
 
-          // Tool 결과에 products 데이터가 포함되어 있으면 바로 사용
-          if (action.params.products && Array.isArray(action.params.products)) {
-            console.log(
-              "Using products from Tool result:",
-              action.params.products.length
-            );
-            setProducts(action.params.products);
-            setIsLoadingData(false);
-          } else {
-            // 데이터가 없으면 API 호출
-            fetchProducts(action.params.query);
-          }
+          // startTransition으로 낮은 우선순위 (스트리밍 방해 방지)
+          startTransition(() => {
+            setCurrentSearchQuery(action.params.query);
+            setContentType("products");
+            setSearchQuery(action.params.query);
+
+            // Tool 결과에 products 데이터가 포함되어 있으면 바로 사용
+            if (action.params.products && Array.isArray(action.params.products)) {
+              console.log(
+                "Using products from Tool result:",
+                action.params.products.length
+              );
+              setProducts(action.params.products);
+              setIsLoadingData(false);
+            } else {
+              // 데이터가 없으면 API 호출
+              fetchProducts(action.params.query);
+            }
+          });
         }
         break;
       case "MULTISEARCH":
@@ -541,7 +546,8 @@ export function AISearchPage() {
 
     // Assistant 메시지를 위한 임시 상태
     let accumulatedText = "";
-    let rafId: number | null = null;
+    let lastUpdateTime = 0;
+    const THROTTLE_MS = 16; // 30ms = 33fps, 충분히 부드러움
 
     // 이미지 참조 저장 (에러 시에도 정리 보장)
     const imagesToCleanup = [...uploadedImages];
@@ -617,23 +623,20 @@ export function AISearchPage() {
                 const data = JSON.parse(dataStr);
 
                 if (data.text) {
-                  // 텍스트 델타 수신 - requestAnimationFrame으로 최적화된 업데이트
+                  // 텍스트 델타 수신 - 단순 쓰로틀링 (30ms)
                   accumulatedText += data.text;
 
-                  // 이미 예약된 업데이트가 없을 때만 새로 예약
-                  if (!rafId) {
-                    rafId = requestAnimationFrame(() => {
-                      startTransition(() => {
-                        setMessages((prev) => {
-                          const newMessages = [...prev];
-                          newMessages[prev.length - 1] = {
-                            role: "assistant",
-                            content: accumulatedText,
-                          };
-                          return newMessages;
-                        });
-                      });
-                      rafId = null; // 업데이트 완료 후 초기화
+                  const now = performance.now();
+                  if (now - lastUpdateTime >= THROTTLE_MS) {
+                    lastUpdateTime = now;
+
+                    setMessages((prev) => {
+                      const newMessages = [...prev];
+                      newMessages[prev.length - 1] = {
+                        role: "assistant",
+                        content: accumulatedText,
+                      };
+                      return newMessages;
                     });
                   }
                 } else if (data.action) {
@@ -678,11 +681,6 @@ export function AISearchPage() {
           }
         } catch (error) {
           console.error("Reader cleanup error:", error);
-        }
-
-        // 대기 중인 requestAnimationFrame 취소
-        if (rafId) {
-          cancelAnimationFrame(rafId);
         }
 
         // 마지막 텍스트 업데이트 보장 (안전한 체크 포함)
@@ -861,9 +859,12 @@ export function AISearchPage() {
       return;
     }
     if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
+      // 스트리밍 중에는 instant로 더 빠르게
+      messagesEndRef.current.scrollIntoView({
+        behavior: isStreaming ? 'instant' : 'smooth'
+      });
     }
-  }, [messages]);
+  }, [messages, isStreaming]);
 
   // 최신 대화/결과 복원 함수 (명시적 호출 또는 자동 복원에 사용)
   const restoreLatest = useCallback(
@@ -1622,56 +1623,12 @@ export function AISearchPage() {
             ref={chatContainerRef}>
             <div className="space-y-4">
               {messages.map((msg, idx) => (
-                <div
+                <ChatMessage
                   key={idx}
-                  className={`flex ${
-                    msg.role === "user" ? "justify-end" : "justify-start"
-                  }`}>
-                  <div
-                    className={`max-w-[85%] rounded-lg p-3 ${
-                      msg.role === "user"
-                        ? "bg-brand-orange text-white"
-                        : "bg-gray-100 text-gray-900"
-                    }`}>
-                    {msg.role === "assistant" && (
-                      <div className="mb-2 flex items-center gap-2">
-                        <div
-                          className="flex h-5 w-5 items-center justify-center rounded-full"
-                          style={{
-                            background:
-                              "linear-gradient(to right, #f2641d, #fff)",
-                          }}>
-                          <Sparkles className="h-3 w-3 text-white" />
-                        </div>
-                        <span className="text-xs text-gray-500">
-                          AI 어시스턴트
-                        </span>
-                      </div>
-                    )}
-                    {msg.images && msg.images.length > 0 && (
-                      <div className="mb-2 flex flex-wrap gap-2">
-                        {msg.images.map((imgUrl, imgIdx) => (
-                          <img
-                            key={imgIdx}
-                            src={imgUrl}
-                            alt={`Message image ${imgIdx + 1}`}
-                            className="h-20 w-20 rounded object-cover"
-                          />
-                        ))}
-                      </div>
-                    )}
-                    <p className="whitespace-pre-wrap text-sm">
-                      {msg.content}
-                      {msg.role === "assistant" && isStreaming && idx === messages.length - 1 && (
-                        <span className="typing-indicator">
-                          <span className="dot"></span>
-                          <span className="dot"></span>
-                          <span className="dot"></span>
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                </div>
+                  message={msg}
+                  isLastMessage={idx === messages.length - 1}
+                  isStreaming={isStreaming}
+                />
               ))}
 
               <div ref={messagesEndRef} />
