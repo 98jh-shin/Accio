@@ -148,14 +148,14 @@ SHOPPING_TOOLS = [
     {
         "toolSpec": {
             "name": "search_orders_by_product",
-            "description": "과거 주문을 검색합니다. **로그인 필요**. 상품명, 연도, 가격 등으로 필터링 가능합니다.",
+            "description": "과거 주문을 검색합니다. **로그인 필요**. 상품명, 연도, 가격 등으로 필터링 가능합니다. **중요**: 사용자가 일반적인 용어로 요청하면 구체적인 상품명으로 변환하세요 (예: '파스타면' → '스파게티', '운동화' → '러닝화', '노트북' → '랩탑').",
             "inputSchema": {
                 "json": {
                     "type": "object",
                     "properties": {
                         "product_keyword": {
                             "type": "string",
-                            "description": "검색할 상품 키워드 (선택). 비어있으면 모든 상품 검색. 예: 닭가슴살, 신발, 노트북"
+                            "description": "검색할 상품 키워드 (선택). 비어있으면 모든 상품 검색. 사용자 입력을 더 구체적이고 포괄적인 키워드로 변환하세요. 예: '파스타면' → '파스타 OR 스파게티', '운동화' → '러닝화 OR 스니커즈', '닭가슴살' → '닭가슴살 OR 닭고기'"
                         },
                         "days_ago": {
                             "type": "number",
@@ -1001,10 +1001,15 @@ class ToolHandlers:
                             }
                         })
                 else:
-                    # items 배열에서 상품명 검색
+                    # items 배열에서 상품명 검색 (OR 연산 지원)
+                    # product_keyword가 "파스타 OR 스파게티" 형태일 수 있음
+                    keywords = [kw.strip().lower() for kw in product_keyword.split(" OR ")]
+                    
                     for item in order.get("items", []):
-                        product_name = item.get("product_name", "")
-                        if product_keyword.lower() in product_name.lower():
+                        product_name = item.get("product_name", "").lower()
+                        
+                        # 여러 키워드 중 하나라도 매칭되면 성공
+                        if any(kw in product_name for kw in keywords):
                             matching_orders.append({
                                 "order_id": order.get("order_id"),
                                 "order_name": order.get("order_name"),

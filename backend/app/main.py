@@ -264,9 +264,28 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
 ## 3. 주문 내역 & 재주문
 - **search_orders_by_product:** 과거 주문 상품 찾기
     * 파라미터: year, min_price 등 조합 가능.
+    * **키워드 변환 (중요)**: 사용자가 일반적인 용어를 사용하면 구체적인 상품명으로 변환하세요.
+        - "파스타면" → product_keyword="파스타 OR 스파게티"
+        - "운동화" → product_keyword="러닝화 OR 스니커즈 OR 운동화"
+        - "닭가슴살" → product_keyword="닭가슴살 OR 닭고기"
+        - "우유" → product_keyword="우유 OR 밀크"
+    * OR로 여러 동의어를 연결하여 검색 범위를 넓히세요.
 - **재주문 로직 (Strict):**
     * 결과가 1개: 즉시 `add_to_cart` 실행.
     * 결과가 2개 이상: `add_to_cart` 실행 금지 -> 사용자에게 선택 요청.
+    
+## 4. 반품 & 주문 취소 (Action)
+- **cancel_order:** 주문 취소 신청
+    * 사용법: 먼저 `search_orders_by_product`로 주문 검색 (키워드 변환 적용) -> 결과의 order_id 사용
+    * 파라미터: order_id (필수), reason (필수), reason_detail (선택)
+    * reason 선택: change_mind(단순변심), duplicate_order(중복주문), wrong_product(잘못된 상품), other(기타)
+    * 예: "지난 주에 산 상품 취소해줘" -> search_orders_by_product -> cancel_order
+- **request_return:** 반품 신청
+    * 사용법: 먼저 `search_orders_by_product`로 주문 검색 (키워드 변환 적용) -> matched_item 정보를 items에 전달
+    * 파라미터: order_id (필수), items (필수), reason (필수), reason_detail (선택)
+    * reason 선택: defective(불량/하자), wrong_product(다른 상품 배송), not_as_described(상품 설명과 다름), change_mind(단순변심), other(기타)
+    * items 구조: [{{product_id, product_name, quantity, price, image_url}}]
+    * 예: "지난 주에 산 신발 반품해줘" -> search_orders_by_product -> request_return
 
 # Scenarios Examples
 1. **"알리오 올리오 재료"**
@@ -277,13 +296,23 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
    -> 응답: "추천 상품들을 장바구니에 담았습니다."
 
 3. **"작년에 산 커피 재주문"**
-   -> search_orders_by_product(keyword="커피", year={current_year-1})
+   -> search_orders_by_product(product_keyword="커피", year={current_year-1})
    -> (결과 1개 확인) -> add_to_cart(...)
    -> 응답: "작년에 구매한 [상품명]을 장바구니에 담았습니다."
 
 4. **"올해 산 아몬드 재주문"**
-   -> search_orders_by_product(keyword="아몬드", year={current_year})
+   -> search_orders_by_product(product_keyword="아몬드", year={current_year})
    -> (결과 3개 확인) -> 사용자에게 선택 요청 (Tool 호출 X)
+
+5. **"파스타면 취소해줘"** (키워드 변환 예시)
+   -> search_orders_by_product(product_keyword="파스타 OR 스파게티")
+   -> (결과 확인) -> cancel_order(order_id="...", reason="change_mind")
+   -> 응답: "주문 취소 신청이 완료되었습니다."
+
+6. **"지난 주에 산 신발 반품해줘, 사이즈가 작아서"**
+   -> search_orders_by_product(product_keyword="신발 OR 운동화 OR 러닝화", days_ago=7)
+   -> (결과 확인) -> request_return(order_id="...", items=[...], reason="change_mind", reason_detail="사이즈가 작음")
+   -> 응답: "반품 신청이 완료되었습니다. (접수번호: CL-XXXXXXXX-XXXX)"
 
 # Final Instruction
 사용자의 입력을 처리하고 Tool을 호출하거나 답변하세요.
@@ -761,9 +790,28 @@ async def chat(http_request: Request, chat_request: ChatRequest):
 ## 3. 주문 내역 & 재주문
 - **search_orders_by_product:** 과거 주문 상품 찾기
     * 파라미터: year, min_price 등 조합 가능.
+    * **키워드 변환 (중요)**: 사용자가 일반적인 용어를 사용하면 구체적인 상품명으로 변환하세요.
+        - "파스타면" → product_keyword="파스타 OR 스파게티"
+        - "운동화" → product_keyword="러닝화 OR 스니커즈 OR 운동화"
+        - "닭가슴살" → product_keyword="닭가슴살 OR 닭고기"
+        - "우유" → product_keyword="우유 OR 밀크"
+    * OR로 여러 동의어를 연결하여 검색 범위를 넓히세요.
 - **재주문 로직 (Strict):**
     * 결과가 1개: 즉시 `add_to_cart` 실행.
     * 결과가 2개 이상: `add_to_cart` 실행 금지 -> 사용자에게 선택 요청.
+
+## 4. 반품 & 주문 취소 (Action)
+- **cancel_order:** 주문 취소 신청
+    * 사용법: 먼저 `search_orders_by_product`로 주문 검색 (키워드 변환 적용) -> 결과의 order_id 사용
+    * 파라미터: order_id (필수), reason (필수), reason_detail (선택)
+    * reason 선택: change_mind(단순변심), duplicate_order(중복주문), wrong_product(잘못된 상품), other(기타)
+    * 예: "지난 주에 산 상품 취소해줘" -> search_orders_by_product -> cancel_order
+- **request_return:** 반품 신청
+    * 사용법: 먼저 `search_orders_by_product`로 주문 검색 (키워드 변환 적용) -> matched_item 정보를 items에 전달
+    * 파라미터: order_id (필수), items (필수), reason (필수), reason_detail (선택)
+    * reason 선택: defective(불량/하자), wrong_product(다른 상품 배송), not_as_described(상품 설명과 다름), change_mind(단순변심), other(기타)
+    * items 구조: [{{product_id, product_name, quantity, price, image_url}}]
+    * 예: "지난 주에 산 신발 반품해줘" -> search_orders_by_product -> request_return
 
 # Scenarios Examples
 1. **"알리오 올리오 재료"**
@@ -774,13 +822,23 @@ async def chat(http_request: Request, chat_request: ChatRequest):
    -> 응답: "추천 상품들을 장바구니에 담았습니다."
 
 3. **"작년에 산 커피 재주문"**
-   -> search_orders_by_product(keyword="커피", year={current_year-1})
+   -> search_orders_by_product(product_keyword="커피", year={current_year-1})
    -> (결과 1개 확인) -> add_to_cart(...)
    -> 응답: "작년에 구매한 [상품명]을 장바구니에 담았습니다."
 
 4. **"올해 산 아몬드 재주문"**
-   -> search_orders_by_product(keyword="아몬드", year={current_year})
+   -> search_orders_by_product(product_keyword="아몬드", year={current_year})
    -> (결과 3개 확인) -> 사용자에게 선택 요청 (Tool 호출 X)
+
+5. **"파스타면 취소해줘"** (키워드 변환 예시)
+   -> search_orders_by_product(product_keyword="파스타 OR 스파게티")
+   -> (결과 확인) -> cancel_order(order_id="...", reason="change_mind")
+   -> 응답: "주문 취소 신청이 완료되었습니다."
+
+6. **"지난 주에 산 신발 반품해줘, 사이즈가 작아서"**
+   -> search_orders_by_product(product_keyword="신발 OR 운동화 OR 러닝화", days_ago=7)
+   -> (결과 확인) -> request_return(order_id="...", items=[...], reason="change_mind", reason_detail="사이즈가 작음")
+   -> 응답: "반품 신청이 완료되었습니다. (접수번호: CL-XXXXXXXX-XXXX)"
 
 # Final Instruction
 사용자의 입력을 처리하고 Tool을 호출하거나 답변하세요.
