@@ -98,15 +98,6 @@ interface WishlistItem {
   added_at?: string;
 }
 
-const EXAMPLE_SEARCHES = [
-  "다가오는 휴가를 위한 수영복 추천",
-  "홈 오피스를 감각 있게 꾸미고 싶어요",
-  "부모님 선물로 좋은 건강식품 알려줘",
-  "최신 게임용 노트북 뭐가 좋아?",
-  "겨울 아우터 트렌드가 궁금해",
-  "마라톤 입문자를 위한 러닝화 찾아줘",
-];
-
 export function AISearchPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -157,6 +148,8 @@ export function AISearchPage() {
   const [multiSearchQueries, setMultiSearchQueries] = useState<string[]>([]);
   const [selectedMultiCategory, setSelectedMultiCategory] =
     useState<string>("");
+  const [activeMultiRecommendationIndex, setActiveMultiRecommendationIndex] =
+    useState(0);
   const recommendedProducts = products.slice(0, 6); // 상위 6개 상품 추천
   const recommendationSlides: Product[][] = (() => {
     const groupSize = 3;
@@ -167,12 +160,55 @@ export function AISearchPage() {
     return slides;
   })();
 
+  const multiRepresentativeProducts = multiSearchQueries
+    .map((query) => {
+      const product = multiSearchResults[query]?.[0];
+      if (!product) return null;
+      return { query, product };
+    })
+    .filter(
+      (
+        item
+      ): item is {
+        query: string;
+        product: Product;
+      } => item !== null
+    );
+
+  const multiRecommendationSlides: Array<
+    { query: string; product: Product }[]
+  > = (() => {
+    const groupSize = 3;
+    const slides: Array<{ query: string; product: Product }[]> = [];
+    for (let i = 0; i < multiRepresentativeProducts.length; i += groupSize) {
+      slides.push(multiRepresentativeProducts.slice(i, i + groupSize));
+    }
+    return slides;
+  })();
+
   useEffect(() => {
     if (recommendationSlides.length === 0) return;
     if (activeRecommendationIndex >= recommendationSlides.length) {
       setActiveRecommendationIndex(0);
     }
   }, [activeRecommendationIndex, recommendationSlides.length]);
+
+  useEffect(() => {
+    if (
+      multiRecommendationSlides.length === 0 &&
+      activeMultiRecommendationIndex !== 0
+    ) {
+      setActiveMultiRecommendationIndex(0);
+      return;
+    }
+
+    if (
+      multiRecommendationSlides.length > 0 &&
+      activeMultiRecommendationIndex >= multiRecommendationSlides.length
+    ) {
+      setActiveMultiRecommendationIndex(0);
+    }
+  }, [activeMultiRecommendationIndex, multiRecommendationSlides.length]);
 
   useEffect(() => {
     if (
@@ -230,6 +266,20 @@ export function AISearchPage() {
     if (recommendationSlides.length === 0) return;
     setActiveRecommendationIndex(
       (prev) => (prev + 1) % recommendationSlides.length
+    );
+  };
+
+  const goToPrevMultiRecommendation = () => {
+    if (multiRecommendationSlides.length === 0) return;
+    setActiveMultiRecommendationIndex((prev) =>
+      prev === 0 ? multiRecommendationSlides.length - 1 : prev - 1
+    );
+  };
+
+  const goToNextMultiRecommendation = () => {
+    if (multiRecommendationSlides.length === 0) return;
+    setActiveMultiRecommendationIndex(
+      (prev) => (prev + 1) % multiRecommendationSlides.length
     );
   };
 
@@ -1357,7 +1407,7 @@ export function AISearchPage() {
                                         onClick={() =>
                                           handleProductClick(product.id)
                                         }
-                                        className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-brand-orange hover:bg-white">
+                                        className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white">
                                         <div className="flex w-full items-center gap-4">
                                           <div className="relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100">
                                             <ImageWithFallback
@@ -1417,7 +1467,6 @@ export function AISearchPage() {
 
                   <div className="rounded-[32px] border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-main/80 px-6 py-8 shadow-[0_24px_90px_rgba(0,0,0,0.08)] md:px-10">
                     <div className="mb-3 flex items-center gap-2 text-brand-orange">
-                      <Sparkles className="h-5 w-5" />
                       <h2 className="text-2xl font-semibold text-gray-900">
                         검색 결과
                       </h2>
@@ -1437,7 +1486,7 @@ export function AISearchPage() {
                           rating={product.rating}
                           reviewCount={product.reviewCount}
                           originalPrice={product.originalPrice}
-                          className="rounded-2xl border border-white/60 bg-white/80 shadow-[0_18px_60px_rgba(0,0,0,0.08)] backdrop-blur transition hover:border-brand-orange/80 hover:shadow-[0_20px_70px_rgba(0,0,0,0.12)]"
+                          className="rounded-2xl border border-white/60 bg-white/80 shadow-[0_18px_60px_rgba(0,0,0,0.08)] backdrop-blur transition hover:border-gray-200 hover:shadow-[0_20px_70px_rgba(0,0,0,0.12)]"
                         />
                       ))}
                     </div>
@@ -1492,7 +1541,7 @@ export function AISearchPage() {
               )}
             </div>
           )}
-
+          {/* 주문 내역 */}
           {contentType === "orders" && (
             <div className="p-6">
               <h2 className="mb-6 text-2xl font-semibold text-gray-900">
@@ -1634,61 +1683,165 @@ export function AISearchPage() {
               ) : (
                 <div className="space-y-6 bg-brand-main">
                   {/* 대표 상품 - 각 카테고리당 1개씩 */}
-                  <div className="rounded-lg bg-brand-main p-4">
-                    <h3 className="mb-4 text-lg font-semibold text-gray-900">
-                      추천 상품
-                    </h3>
-                    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-                      {multiSearchQueries.map((query) => {
-                        const products = multiSearchResults[query] || [];
-                        const representativeProduct = products[0];
-                        if (!representativeProduct) return null;
+                  <div className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-orange_bg text-gray-900 shadow-[0_20px_70px_rgba(0,0,0,0.12)]">
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(242,100,29,0.12),transparent_30%),radial-gradient(circle_at_80%_0%,rgba(249,165,119,0.18),transparent_28%),radial-gradient(circle_at_60%_90%,rgba(243,156,18,0.16),transparent_33%)]" />
+                    <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-brand-orange">
+                            Accio 추천
+                          </div>
+                          <h3 className="mt-2 text-xl font-semibold leading-tight text-gray-900">
+                            카테고리별 대표 추천
+                          </h3>
+                          {multiSearchQueries.length > 0 && (
+                            <p className="mt-1 text-sm text-gray-600">
+                              검색 키워드를 바탕으로 카테고리마다 한 개씩
+                              골랐어요.
+                            </p>
+                          )}
+                        </div>
+                        {multiRecommendationSlides.length > 1 && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={goToPrevMultiRecommendation}
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/80 text-gray-700 shadow-sm backdrop-blur hover:bg-white">
+                              <ChevronLeft className="h-4 w-4" />
+                            </button>
+                            <div className="rounded-full bg-white/70 px-3 py-1 text-xs font-medium text-gray-700 shadow-sm">
+                              {activeMultiRecommendationIndex + 1} /{" "}
+                              {multiRecommendationSlides.length}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={goToNextMultiRecommendation}
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/80 text-gray-700 shadow-sm backdrop-blur hover:bg-white">
+                              <ChevronRight className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
 
-                        return (
-                          <ProductPreviewCard
-                            key={query}
-                            product={representativeProduct}
-                            onOpen={handleProductClick}
-                            meta={query}
-                            rating={representativeProduct.rating}
-                            reviewCount={representativeProduct.reviewCount}
-                            originalPrice={representativeProduct.originalPrice}
-                          />
-                        );
-                      })}
+                      {multiRecommendationSlides.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-12 text-center text-gray-600">
+                          <Package className="mb-4 h-16 w-16 text-gray-300" />
+                          <p>추천 가능한 상품이 없습니다.</p>
+                        </div>
+                      ) : (
+                        <div className="overflow-hidden">
+                          <div
+                            className="flex transition-transform duration-500 ease-[cubic-bezier(0.33,1,0.68,1)]"
+                            style={{
+                              transform: `translateX(-${
+                                activeMultiRecommendationIndex * 100
+                              }%)`,
+                            }}>
+                            {multiRecommendationSlides.map(
+                              (slide, slideIndex) => (
+                                <div
+                                  key={`multi-slide-${slideIndex}`}
+                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3">
+                                  {slide.map(({ query, product }) => (
+                                    <button
+                                      key={`${query}-${product.id}`}
+                                      type="button"
+                                      onClick={() =>
+                                        handleProductClick(product.id)
+                                      }
+                                      className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white">
+                                      <div className="flex w-full items-center gap-4">
+                                        <div className="relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100">
+                                          <ImageWithFallback
+                                            src={getProductImage(product)}
+                                            alt={product.name}
+                                            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                                          />
+                                        </div>
+                                        <div className="min-w-0 flex-1 space-y-2">
+                                          <p className="line-clamp-2 text-sm font-semibold text-gray-900">
+                                            {product.name}
+                                          </p>
+                                          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-900">
+                                            <span className="font-bold text-gray-900">
+                                              {(
+                                                product.price ?? 0
+                                              ).toLocaleString()}
+                                              원
+                                            </span>
+                                            {(product.rating ?? 0) > 0 && (
+                                              <span className="flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5">
+                                                <Star className="h-3 w-3 fill-brand-orange text-brand-orange" />
+                                                {(product.rating ?? 0).toFixed(
+                                                  1
+                                                )}
+                                                {product.reviewCount !==
+                                                  undefined && (
+                                                  <span className="text-[10px] text-gray-500">
+                                                    (
+                                                    {product.reviewCount > 999
+                                                      ? "999+"
+                                                      : product.reviewCount}
+                                                    )
+                                                  </span>
+                                                )}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-wide text-gray-500">
+                                            {product.brand && (
+                                              <span>{product.brand}</span>
+                                            )}
+                                            <span className="rounded-full bg-brand-orange/10 px-2 py-0.5 text-[10px] font-semibold text-brand-orange">
+                                              {query}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* 카테고리 버튼 */}
-                  <div className="flex flex-wrap gap-2">
-                    {multiSearchQueries.map((query) => {
-                      const count = multiSearchResults[query]?.length || 0;
-                      return (
-                        <button
-                          key={query}
-                          onClick={() => setSelectedMultiCategory(query)}
-                          className={`rounded-full px-5 py-1 font-medium transition-all ${
-                            selectedMultiCategory === query
-                              ? "bg-brand-orange text-white shadow-md"
-                              : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                          }`}>
-                          {query} ({count})
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <div className="rounded-[32px] border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-main/80 px-6 py-8 shadow-[0_24px_90px_rgba(0,0,0,0.08)] md:px-10">
+                    {/* 카테고리 버튼 */}
+                    <div className="flex flex-wrap gap-2">
+                      {multiSearchQueries.map((query) => {
+                        const count = multiSearchResults[query]?.length || 0;
+                        return (
+                          <button
+                            key={query}
+                            onClick={() => setSelectedMultiCategory(query)}
+                            className={`rounded-full px-5 py-1 font-medium transition-all ${
+                              selectedMultiCategory === query
+                                ? "bg-brand-orange text-white shadow-md"
+                                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                            }`}>
+                            {query} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                  {/* 선택된 카테고리의 상품 목록 */}
-                  {selectedMultiCategory && (
-                    <div>
-                      <h3 className="mb-4 text-xl font-semibold text-gray-900">
-                        {selectedMultiCategory} 상품 (
-                        {multiSearchResults[selectedMultiCategory]?.length || 0}
-                        개)
-                      </h3>
-                      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-                        {(multiSearchResults[selectedMultiCategory] || []).map(
-                          (product) => (
+                    {/* 선택된 카테고리의 상품 목록 */}
+                    {selectedMultiCategory && (
+                      <div className="mt-6">
+                        <h3 className="mb-4 text-xl font-semibold text-gray-900">
+                          {selectedMultiCategory} 상품 (
+                          {multiSearchResults[selectedMultiCategory]?.length ||
+                            0}
+                          개)
+                        </h3>
+                        <div className="grid gap-5 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+                          {(
+                            multiSearchResults[selectedMultiCategory] || []
+                          ).map((product) => (
                             <ProductPreviewCard
                               key={product.id}
                               product={product}
@@ -1697,19 +1850,19 @@ export function AISearchPage() {
                               reviewCount={product.reviewCount}
                               originalPrice={product.originalPrice}
                             />
-                          )
-                        )}
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {/* 결과가 없을 때 */}
-                  {multiSearchQueries.length === 0 && (
-                    <div className="flex flex-col items-center justify-center py-20">
-                      <Package className="mb-4 h-16 w-16 text-gray-300" />
-                      <p className="text-gray-600">검색 결과가 없습니다.</p>
-                    </div>
-                  )}
+                    {/* 결과가 없을 때 */}
+                    {multiSearchQueries.length === 0 && (
+                      <div className="mt-8 flex flex-col items-center justify-center py-20">
+                        <Package className="mb-4 h-16 w-16 text-gray-300" />
+                        <p className="text-gray-600">검색 결과가 없습니다.</p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
