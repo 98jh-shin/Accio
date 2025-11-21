@@ -73,11 +73,19 @@ const normalizerProdectDtail = (raw: unknown): Product => {
         productId: String(r.productId ?? ""),
         userId: String(r.userId ?? ""),
         userName: String(r.userName ?? ""),
-        rating: typeof r.rating === "number" ? r.rating : parseFloat(String(r.rating)) || 0,
+        rating:
+          typeof r.rating === "number"
+            ? r.rating
+            : parseFloat(String(r.rating)) || 0,
         content: String(r.content ?? ""),
-        images: Array.isArray(r.images) ? r.images.map((img: unknown) => String(img)) : [],
+        images: Array.isArray(r.images)
+          ? r.images.map((img: unknown) => String(img))
+          : [],
         date: String(r.date ?? r.createdAt ?? ""),
-        helpful: typeof r.helpful === "number" ? r.helpful : parseInt(String(r.helpful)) || 0,
+        helpful:
+          typeof r.helpful === "number"
+            ? r.helpful
+            : parseInt(String(r.helpful)) || 0,
       }))
     : [];
   // 리뷰 배열 처리
@@ -139,7 +147,15 @@ const normalizerProdectDtail = (raw: unknown): Product => {
 export function ProductDetailPage() {
   const navigate = useNavigate();
   const { productId } = useParams<{ productId: string }>();
-  const { addToCart, currentUser, setSelectedCategory, setSearchQuery, wishlistMap, addToWishlist, removeFromWishlist } = useAppState();
+  const {
+    addToCart,
+    currentUser,
+    setSelectedCategory,
+    setSearchQuery,
+    wishlistMap,
+    addToWishlist,
+    removeFromWishlist,
+  } = useAppState();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
@@ -151,7 +167,7 @@ export function ProductDetailPage() {
   const [wishlistLoading, setWishlistLoading] = useState(false);
 
   // ✅ Context의 wishlistMap에서 직접 읽기
-  const isWishlisted = productId ? (wishlistMap[productId] ?? false) : false;
+  const isWishlisted = productId ? wishlistMap[productId] ?? false : false;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -240,10 +256,7 @@ export function ProductDetailPage() {
           signal: controller.signal,
         });
 
-        console.log(
-          "[Recently Viewed] 🔄 Redis에 저장됨:",
-          product.name
-        );
+        console.log("[Recently Viewed] 🔄 Redis에 저장됨:", product.name);
       } catch (error) {
         if (controller.signal.aborted) {
           return;
@@ -371,8 +384,7 @@ export function ProductDetailPage() {
                     activeImage === index
                       ? "border-gray-900"
                       : "border-gray-200"
-                  }`}
-                >
+                  }`}>
                   <ImageWithFallback
                     src={image}
                     alt={`${product.name} ${index + 1}`}
@@ -423,8 +435,7 @@ export function ProductDetailPage() {
                       type="button"
                       variant={selectedColor === color ? "default" : "outline"}
                       onClick={() => setSelectedColor(color)}
-                      className="h-9"
-                    >
+                      className="h-9">
                       {color}
                     </Button>
                   ))}
@@ -442,8 +453,7 @@ export function ProductDetailPage() {
                       type="button"
                       variant={selectedSize === size ? "default" : "outline"}
                       onClick={() => setSelectedSize(size)}
-                      className="h-9"
-                    >
+                      className="h-9">
                       {size}
                     </Button>
                   ))}
@@ -457,8 +467,7 @@ export function ProductDetailPage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
-                >
+                  onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}>
                   <Minus className="h-4 w-4" />
                 </Button>
                 <span className="w-10 text-center">{quantity}</span>
@@ -466,8 +475,7 @@ export function ProductDetailPage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  onClick={() => setQuantity((prev) => prev + 1)}
-                >
+                  onClick={() => setQuantity((prev) => prev + 1)}>
                   <Plus className="h-4 w-4" />
                 </Button>
               </div>
@@ -501,8 +509,7 @@ export function ProductDetailPage() {
                   }
                 }}
                 disabled={wishlistLoading}
-                className="gap-2"
-              >
+                className="gap-2">
                 <Heart
                   className={`h-4 w-4 ${
                     isWishlisted ? "fill-gray-900 text-gray-900" : ""
@@ -510,13 +517,12 @@ export function ProductDetailPage() {
                 />
                 {isWishlisted ? "찜 완료" : "찜하기"}
               </Button>
-              
+
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => toast.info("공유 기능을 준비 중입니다.")}
-                className="gap-2"
-              >
+                className="gap-2">
                 <Share2 className="h-4 w-4" />
                 공유
               </Button>
@@ -526,16 +532,14 @@ export function ProductDetailPage() {
               <Button
                 type="button"
                 className="h-11 w-full bg-gray-900 text-white hover:bg-black"
-                onClick={handleAddToCart}
-              >
+                onClick={handleAddToCart}>
                 장바구니에 담기
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 className="h-11 w-full"
-                onClick={handleBuyNow}
-              >
+                onClick={handleBuyNow}>
                 바로 구매하기
               </Button>
             </div>
@@ -565,8 +569,7 @@ export function ProductDetailPage() {
           </TabsList>
           <TabsContent
             value="description"
-            className="mt-6 space-y-4 text-sm text-gray-600"
-          >
+            className="mt-6 space-y-4 text-sm text-gray-600">
             {product.detailImages && product.detailImages.length > 0 && (
               <div className="mb-6 space-y-4">
                 {product.detailImages.map((detailImg, index) => (
@@ -582,8 +585,8 @@ export function ProductDetailPage() {
             <p>{product.description}</p>
             {(!product.detailImages || product.detailImages.length === 0) && (
               <p>
-                린넨과 코튼 혼방 소재로 제작되어 통기성이 좋고 가볍습니다. 손세탁
-                또는 드라이클리닝을 권장합니다.
+                린넨과 코튼 혼방 소재로 제작되어 통기성이 좋고 가볍습니다.
+                손세탁 또는 드라이클리닝을 권장합니다.
               </p>
             )}
           </TabsContent>
@@ -676,7 +679,8 @@ export function ProductDetailPage() {
                         {/* 도움이 됨 */}
                         {review.helpful > 0 && (
                           <div className="text-xs text-gray-500">
-                            {review.helpful}명이 이 리뷰가 도움이 되었다고 했습니다.
+                            {review.helpful}명이 이 리뷰가 도움이 되었다고
+                            했습니다.
                           </div>
                         )}
                       </div>
@@ -703,8 +707,8 @@ export function ProductDetailPage() {
   }
 
   return (
-    <div className="bg-white">
-      <div className="mx-auto max-w-[1100px] px-6 py-8 md:px-8">{content}</div>
+    <div className="bg-brand-main">
+      <div className="mx-auto max-w-[1100px] px-6 py-8 md:px-8 ">{content}</div>
     </div>
   );
 }

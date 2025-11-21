@@ -1,10 +1,19 @@
-﻿import { useEffect, useRef, useState, useCallback, startTransition } from "react";
+﻿import {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  startTransition,
+} from "react";
 import {
   Sparkles,
   Loader2,
   Package,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  Star,
   Send,
   X,
   ImagePlus,
@@ -135,6 +144,8 @@ export function AISearchPage() {
   const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [activeRecommendationIndex, setActiveRecommendationIndex] = useState(0);
+  const [isRecommendationHovered, setIsRecommendationHovered] = useState(false);
   const [isRestoringLatest, setIsRestoringLatest] = useState(false);
   const [conversationList, setConversationList] = useState<string[]>([]);
   const [prevConversationIndex, setPrevConversationIndex] = useState(1); // 0은 최신(현재)이라 1부터 이전 대화
@@ -146,6 +157,42 @@ export function AISearchPage() {
   const [multiSearchQueries, setMultiSearchQueries] = useState<string[]>([]);
   const [selectedMultiCategory, setSelectedMultiCategory] =
     useState<string>("");
+  const recommendedProducts = products.slice(0, 6); // 상위 6개 상품 추천
+  const recommendationSlides: Product[][] = (() => {
+    const groupSize = 3;
+    const slides: Product[][] = [];
+    for (let i = 0; i < recommendedProducts.length; i += groupSize) {
+      slides.push(recommendedProducts.slice(i, i + groupSize));
+    }
+    return slides;
+  })();
+
+  useEffect(() => {
+    if (recommendationSlides.length === 0) return;
+    if (activeRecommendationIndex >= recommendationSlides.length) {
+      setActiveRecommendationIndex(0);
+    }
+  }, [activeRecommendationIndex, recommendationSlides.length]);
+
+  useEffect(() => {
+    if (
+      contentType !== "products" ||
+      recommendationSlides.length <= 1 ||
+      isRecommendationHovered
+    ) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setActiveRecommendationIndex((prev) =>
+        recommendationSlides.length === 0
+          ? 0
+          : (prev + 1) % recommendationSlides.length
+      );
+    }, 4800);
+
+    return () => clearInterval(timer);
+  }, [contentType, isRecommendationHovered, recommendationSlides.length]);
 
   // 이미지 처리 유틸리티 함수
   const fileToBase64 = (file: File): Promise<string> => {
@@ -163,6 +210,27 @@ export function AISearchPage() {
 
   const getMimeType = (file: File): string => {
     return file.type || "image/jpeg";
+  };
+
+  const getProductImage = (product: Product) => {
+    if (product.image) return product.image;
+    if (Array.isArray(product.images) && product.images[0])
+      return product.images[0];
+    return "https://via.placeholder.com/400x400?text=AI+%EC%B6%94%EC%B2%9C";
+  };
+
+  const goToPrevRecommendation = () => {
+    if (recommendationSlides.length === 0) return;
+    setActiveRecommendationIndex((prev) =>
+      prev === 0 ? recommendationSlides.length - 1 : prev - 1
+    );
+  };
+
+  const goToNextRecommendation = () => {
+    if (recommendationSlides.length === 0) return;
+    setActiveRecommendationIndex(
+      (prev) => (prev + 1) % recommendationSlides.length
+    );
   };
 
   const handleImageAdd = async (file: File) => {
@@ -351,7 +419,10 @@ export function AISearchPage() {
             setSearchQuery(action.params.query);
 
             // Tool 결과에 products 데이터가 포함되어 있으면 바로 사용
-            if (action.params.products && Array.isArray(action.params.products)) {
+            if (
+              action.params.products &&
+              Array.isArray(action.params.products)
+            ) {
               console.log(
                 "Using products from Tool result:",
                 action.params.products.length
@@ -403,9 +474,12 @@ export function AISearchPage() {
                   page: "1",
                   limit: "20",
                 });
-                const response = await fetch(`${API_URL}/api/products/search?${params}`, {
-                  credentials: "include",
-                });
+                const response = await fetch(
+                  `${API_URL}/api/products/search?${params}`,
+                  {
+                    credentials: "include",
+                  }
+                );
                 if (!response.ok) return { query: q, products: [] };
                 const data = await response.json();
                 return { query: q, products: data.items || [] };
@@ -592,10 +666,7 @@ export function AISearchPage() {
       }
 
       // Assistant 메시지 placeholder 추가
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: "" },
-      ]);
+      setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
 
       let buffer = "";
 
@@ -861,7 +932,7 @@ export function AISearchPage() {
     if (messagesEndRef.current) {
       // 스트리밍 중에는 instant로 더 빠르게
       messagesEndRef.current.scrollIntoView({
-        behavior: isStreaming ? 'instant' : 'smooth'
+        behavior: isStreaming ? "instant" : "smooth",
       });
     }
   }, [messages, isStreaming]);
@@ -872,44 +943,44 @@ export function AISearchPage() {
       if (!currentUser?.id) {
         setIsRestoringState(false);
         return;
-    }
-    setIsRestoringLatest(true);
-    setIsRestoringState(true);
-    try {
-      const [historyRes, resultsRes] = await Promise.all([
-        fetch(`${API_URL}/api/chat/history/latest`, {
-          credentials: "include",
-        }),
-        fetch(`${API_URL}/api/chat/latest_results`, {
-          credentials: "include",
-        }),
-      ]);
-
-      if (historyRes.ok) {
-        const data = await historyRes.json();
-        if (data.messages?.length) {
-          setMessages(data.messages);
-          if (data.conversation_id) setConversationId(data.conversation_id);
-        }
       }
+      setIsRestoringLatest(true);
+      setIsRestoringState(true);
+      try {
+        const [historyRes, resultsRes] = await Promise.all([
+          fetch(`${API_URL}/api/chat/history/latest`, {
+            credentials: "include",
+          }),
+          fetch(`${API_URL}/api/chat/latest_results`, {
+            credentials: "include",
+          }),
+        ]);
 
-      if (withResults && resultsRes.ok) {
-        const data = await resultsRes.json();
-        if (data.payload) {
-          handleAction(data.payload);
-        } else if (data.products?.length) {
-          setProducts(data.products);
-          if (contentType === "idle") {
-            setContentType("products");
+        if (historyRes.ok) {
+          const data = await historyRes.json();
+          if (data.messages?.length) {
+            setMessages(data.messages);
+            if (data.conversation_id) setConversationId(data.conversation_id);
           }
         }
+
+        if (withResults && resultsRes.ok) {
+          const data = await resultsRes.json();
+          if (data.payload) {
+            handleAction(data.payload);
+          } else if (data.products?.length) {
+            setProducts(data.products);
+            if (contentType === "idle") {
+              setContentType("products");
+            }
+          }
+        }
+      } catch (e) {
+        console.error("[AI Search] restore failed", e);
+      } finally {
+        setIsRestoringState(false);
+        setIsRestoringLatest(false);
       }
-    } catch (e) {
-      console.error("[AI Search] restore failed", e);
-    } finally {
-      setIsRestoringState(false);
-      setIsRestoringLatest(false);
-    }
     },
     [contentType, currentUser?.id]
   );
@@ -936,7 +1007,13 @@ export function AISearchPage() {
 
   const loadPreviousConversation = useCallback(
     async (scrollTriggered: boolean = false) => {
-      if (!currentUser || isRestoringLatest || isRestoringState || isFetchingPrevRef.current) return;
+      if (
+        !currentUser ||
+        isRestoringLatest ||
+        isRestoringState ||
+        isFetchingPrevRef.current
+      )
+        return;
       isFetchingPrevRef.current = true;
 
       let prevScrollTop = 0;
@@ -959,10 +1036,9 @@ export function AISearchPage() {
       setPrevConversationIndex(prevConversationIndex + 1);
       setIsRestoringLatest(true);
       try {
-        const res = await fetch(
-          `${API_URL}/api/chat/history/${targetConvId}`,
-          { credentials: "include" }
-        );
+        const res = await fetch(`${API_URL}/api/chat/history/${targetConvId}`, {
+          credentials: "include",
+        });
         if (res.ok) {
           const data = await res.json();
           if (data.messages) {
@@ -1189,128 +1265,19 @@ export function AISearchPage() {
                   </span>
                 </div>
               ) : (
-                <>
-                  {/* <header className="text-center">
-                  <h1 className="mb-4 text-3xl font-semibold text-gray-900 md:text-4xl">
-                    AI 쇼핑 도우미
-                  </h1>
-                  <p className="mb-10 text-base text-gray-600 md:text-lg">
-                    찾고 싶은 제품이나 고민을 자유롭게 이야기하면 AI가 맞춤
-                    추천을 도와드릴게요.
-                  </p>
-                </header>
-
-                <section className="mx-auto mb-10 w-full max-w-3xl">
-                  검색 입력창
-                  <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSearchStream(searchInput); // 스트리밍 버전 사용
-                }}
-                className="mb-8 flex w-full items-center gap-3 rounded-full border-2 border-purple-200 bg-white px-4 py-2 shadow-sm">
-                <Input
-                  type="text"
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                  className="h-12 flex-1 border-none bg-transparent text-base focus-visible:ring-0"
-                  placeholder="무엇이든 물어보세요"
-                  disabled={isLoading}
-                />
-                <Button
-                  type="submit"
-                  disabled={isLoading || !searchInput.trim()}
-                  className="h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 px-6 text-white hover:from-purple-600 hover:to-pink-600 disabled:opacity-50">
-                  {isLoading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Search className="mr-2 h-4 w-4" />
-                  )}
-                  검색
-                </Button>
-              </form> */}
-
-                  {/* 예시 검색어
-                  <div>
-                    <div className="mb-4 flex items-center justify-center gap-2 text-sm text-gray-600">
-                      <TrendingUp className="h-4 w-4" />
-                      <span>요즘 이런 질문이 많아요</span>
-                    </div>
-                    <div className="flex flex-wrap justify-center gap-2">
-                      {EXAMPLE_SEARCHES.map((example) => (
-                        <button
-                          key={example}
-                          onClick={() => handleExampleClick(example)}
-                          className="rounded-full border border-gray-200 bg-white px-4 py-2 text-xs text-gray-700 transition-colors hover:border-purple-300 hover:bg-purple-50 md:text-sm">
-                          {example}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </section> */}
-
-                  {/* <section className="grid w-full max-w-3xl gap-6 text-sm text-gray-600 md:grid-cols-3">
-                  <div className="rounded-lg border border-gray-200 bg-white p-6 text-center">
-                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-purple-100">
-                      <Sparkles className="h-6 w-6 text-purple-500" />
-                    </div>
-                    <h3 className="mb-2 text-base font-semibold text-gray-900">
-                      맥락 이해 검색
-                    </h3>
-                    <p>
-                      상황과 취향을 함께 알려주면 AI가 의도를 이해하고 맞춤형
-                      제품을 찾아드려요.
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg border border-gray-200 bg-white p-6 text-center">
-                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-pink-100">
-                      <Search className="h-6 w-6 text-pink-500" />
-                    </div>
-                    <h3 className="mb-2 text-base font-semibold text-gray-900">
-                      섬세한 추천
-                    </h3>
-                    <p>
-                      가격대, 취향, 선호 브랜드 등 원하는 조건을 조합해 세밀한
-                      추천을 받아보세요.
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg border border-gray-200 bg-white p-6 text-center">
-                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-purple-100">
-                      <TrendingUp className="h-6 w-6 text-purple-500" />
-                    </div>
-                    <h3 className="mb-2 text-base font-semibold text-gray-900">
-                      트렌드 분석
-                    </h3>
-                    <p>
-                      지금 인기 있는 제품, 리뷰 키워드, 관련 질문 등 최신
-                      데이터를 기반으로 인사이트를 제공합니다.
-                    </p>
-                  </div>
-                </section> */}
-                </>
+                <></>
               )}
             </div>
           )}
 
+          {/* 단일 상품 검색 결과 */}
           {contentType === "products" && (
             <div className="p-6 bg-brand-main">
-              <div className="mb-6">
-                <h2 className="mb-2 text-2xl font-semibold text-gray-900">
-                  검색 결과
-                </h2>
-                {currentSearchQuery && (
-                  <p className="text-sm text-gray-600">
-                    &quot;{currentSearchQuery}&quot;에 대한 검색 결과
-                  </p>
-                )}
-              </div>
-
               {isLoadingData ? (
                 <div className="flex items-center justify-center py-20">
                   <Loader2 className="h-8 w-8 animate-spin text-brand-orange" />
                   <span className="ml-3 text-gray-600">
-                    상품을 검색하고 있습니다...
+                    상품을 검색하고 잇습니다...
                   </span>
                 </div>
               ) : dataError ? (
@@ -1324,17 +1291,157 @@ export function AISearchPage() {
                   <p className="text-gray-600">검색 결과가 없습니다.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-                  {products.map((product) => (
-                    <ProductPreviewCard
-                      key={product.id}
-                      product={product}
-                      onOpen={handleProductClick}
-                      rating={product.rating}
-                      reviewCount={product.reviewCount}
-                      originalPrice={product.originalPrice}
-                    />
-                  ))}
+                <div className="space-y-10">
+                  {recommendationSlides.length > 0 && (
+                    <div className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-orange_bg text-gray-900 shadow-[0_20px_70px_rgba(0,0,0,0.12)]">
+                      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(242,100,29,0.12),transparent_30%),radial-gradient(circle_at_80%_0%,rgba(249,165,119,0.18),transparent_28%),radial-gradient(circle_at_60%_90%,rgba(243,156,18,0.16),transparent_33%)]" />
+                      <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-brand-orange">
+                              Accio 추천
+                            </div>
+                            <h3 className="mt-2  text-xl font-semibold leading-tight text-gray-900">
+                              최신 검색을 반영한 추천 상품
+                            </h3>
+                            {currentSearchQuery && (
+                              <p className="mt-1 text-sm text-gray-600">
+                                &quot;{currentSearchQuery}&quot; 베이스로
+                                골랐어요.
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={goToPrevRecommendation}
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/80 text-gray-700 shadow-sm backdrop-blur hover:bg-white">
+                              <ChevronLeft className="h-4 w-4" />
+                            </button>
+                            <div className="rounded-full bg-white/70 px-3 py-1 text-xs font-medium text-gray-700 shadow-sm">
+                              {activeRecommendationIndex + 1} /{" "}
+                              {recommendationSlides.length}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={goToNextRecommendation}
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/80 text-gray-700 shadow-sm backdrop-blur hover:bg-white">
+                              <ChevronRight className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div
+                          className="relative"
+                          onMouseEnter={() => setIsRecommendationHovered(true)}
+                          onMouseLeave={() =>
+                            setIsRecommendationHovered(false)
+                          }>
+                          <div className="overflow-hidden">
+                            <div
+                              className="flex transition-transform duration-500 ease-[cubic-bezier(0.33,1,0.68,1)]"
+                              style={{
+                                transform: `translateX(-${
+                                  activeRecommendationIndex * 100
+                                }%)`,
+                              }}>
+                              {recommendationSlides.map((slide, slideIndex) => (
+                                <div
+                                  key={`slide-${slideIndex}`}
+                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3">
+                                  {slide.map((product) => {
+                                    return (
+                                      <button
+                                        key={product.id}
+                                        type="button"
+                                        onClick={() =>
+                                          handleProductClick(product.id)
+                                        }
+                                        className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-brand-orange hover:bg-white">
+                                        <div className="flex w-full items-center gap-4">
+                                          <div className="relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100">
+                                            <ImageWithFallback
+                                              src={getProductImage(product)}
+                                              alt={product.name}
+                                              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                                            />
+                                          </div>
+                                          <div className="min-w-0 flex-1 space-y-2">
+                                            <p className="line-clamp-2 text-sm font-semibold text-gray-900">
+                                              {product.name}
+                                            </p>
+                                            <div className="flex flex-wrap items-center gap-2 text-xs text-gray-900">
+                                              <span className="font-bold text-gray-900">
+                                                {(
+                                                  product.price ?? 0
+                                                ).toLocaleString()}
+                                                원
+                                              </span>
+                                              {(product.rating ?? 0) > 0 && (
+                                                <span className="flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5">
+                                                  <Star className="h-3 w-3 fill-brand-orange text-brand-orange" />
+                                                  {(
+                                                    product.rating ?? 0
+                                                  ).toFixed(1)}
+                                                  {product.reviewCount !==
+                                                    undefined && (
+                                                    <span className="text-[10px] text-gray-500">
+                                                      (
+                                                      {product.reviewCount > 999
+                                                        ? "999+"
+                                                        : product.reviewCount}
+                                                      )
+                                                    </span>
+                                                  )}
+                                                </span>
+                                              )}
+                                            </div>
+                                            {product.brand && (
+                                              <span className="text-[11px] uppercase tracking-wide text-gray-500">
+                                                {product.brand}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="rounded-[32px] border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-main/80 px-6 py-8 shadow-[0_24px_90px_rgba(0,0,0,0.08)] md:px-10">
+                    <div className="mb-3 flex items-center gap-2 text-brand-orange">
+                      <Sparkles className="h-5 w-5" />
+                      <h2 className="text-2xl font-semibold text-gray-900">
+                        검색 결과
+                      </h2>
+                    </div>
+                    {currentSearchQuery && (
+                      <p className="mb-6 text-sm text-gray-600">
+                        &quot;{currentSearchQuery}&quot;에 대한 검색 결과
+                      </p>
+                    )}
+
+                    <div className="grid gap-5 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+                      {products.map((product) => (
+                        <ProductPreviewCard
+                          key={product.id}
+                          product={product}
+                          onOpen={handleProductClick}
+                          rating={product.rating}
+                          reviewCount={product.reviewCount}
+                          originalPrice={product.originalPrice}
+                          className="rounded-2xl border border-white/60 bg-white/80 shadow-[0_18px_60px_rgba(0,0,0,0.08)] backdrop-blur transition hover:border-brand-orange/80 hover:shadow-[0_20px_70px_rgba(0,0,0,0.12)]"
+                        />
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1630,7 +1737,6 @@ export function AISearchPage() {
                   isStreaming={isStreaming}
                 />
               ))}
-
               <div ref={messagesEndRef} />
             </div>
           </div>

@@ -272,8 +272,7 @@ export function ProductListPage() {
               variant="outline"
               size="sm"
               onClick={() => setShowFilters((prev) => !prev)}
-              className="h-9 w-[120px] md:hidden"
-            >
+              className="h-9 w-[120px] md:hidden">
               <Filter className="mr-2 h-4 w-4" />
               필터
             </Button>
@@ -281,23 +280,22 @@ export function ProductListPage() {
               value={sortBy}
               onValueChange={(value) => {
                 setSortBy(value);
-              }}
-            >
+              }}>
               <SelectTrigger className="h-9 w-[150px]">
                 <SelectValue placeholder="정렬" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="popular" disabled>
-                  리뷰 많은순 (준비 중)
+                  리뷰 많은순
                 </SelectItem>
                 <SelectItem value="latest" disabled>
-                  신상품순 (준비 중)
+                  신상품순
                 </SelectItem>
                 <SelectItem value="price-low">낮은 가격순</SelectItem>
                 <SelectItem value="price-high">높은 가격순</SelectItem>
                 <SelectItem value="relevance">관련 높은순</SelectItem>
                 <SelectItem value="rating" disabled>
-                  판매 많은 순 (준비 중)
+                  판매 많은 순
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -310,8 +308,7 @@ export function ProductListPage() {
               className={cn(
                 "w-full md:w-64 shrink-0 border-gray-200 bg-brand-main lg:max-h-[calc(100vh-128px)] lg:overflow-y-auto",
                 showFilters ? "block" : "hidden md:block"
-              )}
-            >
+              )}>
               <div className="flex items-center justify-between border-b px-5 py-4 ">
                 <h3 className="text-sm font-semibold text-gray-900">필터</h3>
                 <Button variant="ghost" size="sm" onClick={handleResetFilters}>
@@ -334,8 +331,7 @@ export function ProductListPage() {
                       />
                       <label
                         htmlFor="all-category"
-                        className="cursor-pointer text-sm"
-                      >
+                        className="cursor-pointer text-sm">
                         전체
                       </label>
                     </div>
@@ -351,8 +347,7 @@ export function ProductListPage() {
                           />
                           <label
                             htmlFor={`cat-${category}`}
-                            className="ml-2 cursor-pointer text-sm"
-                          >
+                            className="ml-2 cursor-pointer text-sm">
                             {category}
                           </label>
                         </div>
@@ -380,8 +375,7 @@ export function ProductListPage() {
                           />
                           <label
                             htmlFor={`brand-${brand}`}
-                            className="ml-2 cursor-pointer text-sm"
-                          >
+                            className="ml-2 cursor-pointer text-sm">
                             {brand}
                           </label>
                         </div>
@@ -431,8 +425,7 @@ export function ProductListPage() {
                 )}
                 <Button
                   variant="outline"
-                  onClick={() => loadProducts(1, { reset: true })}
-                >
+                  onClick={() => loadProducts(1, { reset: true })}>
                   <RefreshCw className="mr-2 h-4 w-4" />
                   다시 시도
                 </Button>
@@ -443,8 +436,7 @@ export function ProductListPage() {
                 <Button
                   variant="outline"
                   className="mt-4"
-                  onClick={() => navigate("/")}
-                >
+                  onClick={() => navigate("/")}>
                   홈으로 가기
                 </Button>
               </div>
