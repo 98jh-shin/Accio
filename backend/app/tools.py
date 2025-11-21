@@ -3,7 +3,7 @@ from typing import Dict, Any, List, Optional
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from elasticsearch import AsyncElasticsearch
 from bson import ObjectId
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import functools
 import asyncio
@@ -46,7 +46,9 @@ TOOL_AUTH_REQUIRED = {
     "add_from_recent_search",
     "get_order_detail",
     "get_wishlist",
-    "get_recently_viewed"
+    "get_recently_viewed",
+    "cancel_order",
+    "request_return"
 }
 
 
@@ -358,6 +360,90 @@ SHOPPING_TOOLS = [
                         }
                     },
                     "required": ["indices"]
+                }
+            }
+        }
+    },
+    {
+        "toolSpec": {
+            "name": "cancel_order",
+            "description": "주문 취소를 신청합니다. **로그인 필요**. 사용자가 '주문 취소해줘', '지난 주에 산 상품 취소해줘' 같은 요청을 하면, 먼저 search_orders_by_product로 주문을 검색한 후 이 tool을 사용하세요.",
+            "inputSchema": {
+                "json": {
+                    "type": "object",
+                    "properties": {
+                        "order_id": {
+                            "type": "string",
+                            "description": "취소할 주문 ID (search_orders_by_product 결과의 order_id 사용)"
+                        },
+                        "reason": {
+                            "type": "string",
+                            "description": "취소 사유. 다음 중 하나: change_mind(단순변심), duplicate_order(중복주문), wrong_product(잘못된 상품), other(기타)",
+                            "enum": ["change_mind", "duplicate_order", "wrong_product", "other"]
+                        },
+                        "reason_detail": {
+                            "type": "string",
+                            "description": "상세 취소 사유 (선택)"
+                        }
+                    },
+                    "required": ["order_id", "reason"]
+                }
+            }
+        }
+    },
+    {
+        "toolSpec": {
+            "name": "request_return",
+            "description": "반품을 신청합니다. **로그인 필요**. 사용자가 '반품해줘', '지난 주에 산 신발 반품해줘' 같은 요청을 하면, 먼저 search_orders_by_product로 주문을 검색한 후 matched_item 정보를 사용하여 이 tool을 호출하세요.",
+            "inputSchema": {
+                "json": {
+                    "type": "object",
+                    "properties": {
+                        "order_id": {
+                            "type": "string",
+                            "description": "반품할 주문 ID (search_orders_by_product 결과의 order_id 사용)"
+                        },
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "product_id": {
+                                        "type": "string",
+                                        "description": "상품 ID (matched_item.product_id)"
+                                    },
+                                    "product_name": {
+                                        "type": "string",
+                                        "description": "상품명 (matched_item.product_name)"
+                                    },
+                                    "quantity": {
+                                        "type": "number",
+                                        "description": "반품 수량 (matched_item.quantity)"
+                                    },
+                                    "price": {
+                                        "type": "number",
+                                        "description": "상품 가격 (matched_item.price)"
+                                    },
+                                    "image_url": {
+                                        "type": "string",
+                                        "description": "상품 이미지 URL (matched_item.image_url, 선택)"
+                                    }
+                                },
+                                "required": ["product_id", "product_name", "quantity", "price"]
+                            },
+                            "description": "반품할 상품 목록 (search_orders_by_product의 matched_item 정보 사용)"
+                        },
+                        "reason": {
+                            "type": "string",
+                            "description": "반품 사유. 다음 중 하나: defective(불량/하자), wrong_product(다른 상품 배송), not_as_described(상품 설명과 다름), change_mind(단순변심), other(기타)",
+                            "enum": ["defective", "wrong_product", "not_as_described", "change_mind", "other"]
+                        },
+                        "reason_detail": {
+                            "type": "string",
+                            "description": "상세 반품 사유 (선택)"
+                        }
+                    },
+                    "required": ["order_id", "items", "reason"]
                 }
             }
         }
@@ -1516,6 +1602,318 @@ class ToolHandlers:
                 f"[Tool] add_from_recent_search error: {e}", exc_info=True)
             return {"error": str(e), "success": False}
 
+    @requires_authentication
+    async def cancel_order(
+        self,
+        user_id: str,
+        order_id: str,
+        reason: str,
+        reason_detail: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """주문 취소 신청 Tool"""
+        try:
+            logger.info(
+                f"[Tool] cancel_order: user_id={user_id}, order_id={order_id}, reason={reason}")
+
+            # 주문 조회
+            order = await self.db.orders.find_one({
+                "order_id": order_id,
+                "user_id": user_id
+            })
+
+            if not order:
+                logger.warning(f"[Tool] cancel_order: order not found")
+                return {
+                    "success": False,
+                    "error": "주문을 찾을 수 없습니다."
+                }
+
+            # 주문 상태 확인
+            order_status = order.get("status", "").upper()
+
+            # 취소 불가 상태
+            if order_status in ["COMPLETED", "CANCELED"]:
+                return {
+                    "success": False,
+                    "error": "이미 배송이 완료되었거나 취소된 주문입니다."
+                }
+
+            # 날짜 기반 취소 제한
+            approved_at = order.get("approved_at")
+            if approved_at:
+                if isinstance(approved_at, str):
+                    try:
+                        approved_at = datetime.fromisoformat(approved_at.replace('Z', '+00:00'))
+                    except:
+                        approved_at = datetime.now(timezone.utc)
+                elif not approved_at.tzinfo:
+                    approved_at = approved_at.replace(tzinfo=timezone.utc)
+
+                hours_passed = (datetime.now(timezone.utc) - approved_at).total_seconds() / 3600
+
+                # SHIPPING 상태는 24시간 이내만 취소 가능
+                if order_status == "SHIPPING" and hours_passed > 24:
+                    return {
+                        "success": False,
+                        "error": "배송이 시작되어 취소할 수 없습니다. 반품을 이용해주세요."
+                    }
+
+                # PAID 상태는 48시간 이내만 취소 가능
+                if order_status == "PAID" and hours_passed > 48:
+                    return {
+                        "success": False,
+                        "error": "주문 후 48시간이 지나 취소할 수 없습니다. 반품을 이용해주세요."
+                    }
+
+            # 이미 클레임이 있는지 확인
+            existing_claim = await self.db.claims.find_one({
+                "order_id": order_id,
+                "type": "cancel",
+                "status": {"$in": ["pending", "approved"]}
+            })
+
+            if existing_claim:
+                return {
+                    "success": False,
+                    "error": "이미 취소 신청된 주문입니다."
+                }
+
+            # 판매자 ID 추출
+            items = order.get("items", [])
+            if not items:
+                return {
+                    "success": False,
+                    "error": "주문 상품 정보가 없습니다."
+                }
+
+            seller_id = items[0].get("sellerId") or items[0].get("seller_id")
+
+            # claim_id 생성
+            import random
+            now = datetime.now()
+            date_str = now.strftime("%Y%m%d")
+            random_str = str(random.randint(1000, 9999))
+            claim_id = f"CL-{date_str}-{random_str}"
+
+            # 클레임 데이터 생성
+            claim_data = {
+                "claim_id": claim_id,
+                "type": "cancel",
+                "order_id": order_id,
+                "user_id": user_id,
+                "seller_id": seller_id,
+                "items": [
+                    {
+                        "product_id": item.get("product_id", ""),
+                        "product_name": item.get("product_name", ""),
+                        "quantity": item.get("quantity", 1),
+                        "price": item.get("price", 0),
+                        "image_url": item.get("image_url"),
+                        "selected_color": item.get("selected_color"),
+                        "selected_size": item.get("selected_size"),
+                    }
+                    for item in items
+                ],
+                "reason": reason,
+                "reason_detail": reason_detail,
+                "images": [],
+                "status": "pending",
+                "refund_amount": order.get("amount", 0),
+                "created_at": datetime.now(timezone.utc),
+                "updated_at": datetime.now(timezone.utc),
+            }
+
+            # DB 저장
+            await self.db.claims.insert_one(claim_data)
+
+            logger.info(
+                f"[Tool] cancel_order: success - Claim ID: {claim_id}")
+
+            # reason 한글 변환
+            reason_map = {
+                "change_mind": "단순변심",
+                "duplicate_order": "중복주문",
+                "wrong_product": "잘못된 상품 주문",
+                "other": "기타"
+            }
+
+            return {
+                "success": True,
+                "claim_id": claim_id,
+                "order_id": order_id,
+                "order_name": order.get("order_name", ""),
+                "reason": reason_map.get(reason, reason),
+                "reason_detail": reason_detail,
+                "refund_amount": order.get("amount", 0),
+                "message": f"주문 취소 신청이 완료되었습니다. (접수번호: {claim_id})"
+            }
+
+        except Exception as e:
+            logger.error(f"[Tool] cancel_order error: {e}", exc_info=True)
+            return {"error": str(e), "success": False}
+
+    @requires_authentication
+    async def request_return(
+        self,
+        user_id: str,
+        order_id: str,
+        items: List[Dict[str, Any]],
+        reason: str,
+        reason_detail: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """반품 신청 Tool"""
+        try:
+            logger.info(
+                f"[Tool] request_return: user_id={user_id}, order_id={order_id}, reason={reason}")
+            logger.info(f"[Tool] request_return: items={items}")
+
+            # 주문 조회
+            order = await self.db.orders.find_one({
+                "order_id": order_id,
+                "user_id": user_id
+            })
+
+            if not order:
+                logger.warning(f"[Tool] request_return: order not found")
+                return {
+                    "success": False,
+                    "error": "주문을 찾을 수 없습니다."
+                }
+
+            # 주문 상태 확인
+            order_status = order.get("status", "").upper()
+
+            # 반품 불가 상태
+            if order_status in ["PENDING", "READY", "CANCELED"]:
+                return {
+                    "success": False,
+                    "error": "배송이 시작되지 않았거나 취소된 주문은 반품할 수 없습니다."
+                }
+
+            # 날짜 기반 반품 가능 여부 확인
+            approved_at = order.get("approved_at")
+            if approved_at:
+                if isinstance(approved_at, str):
+                    try:
+                        approved_at = datetime.fromisoformat(approved_at.replace('Z', '+00:00'))
+                    except:
+                        approved_at = datetime.now(timezone.utc)
+                elif not approved_at.tzinfo:
+                    approved_at = approved_at.replace(tzinfo=timezone.utc)
+
+                days_passed = (datetime.now(timezone.utc) - approved_at).days
+
+                # 최소 배송 기간 체크 (2일 이상 경과해야 반품 가능)
+                if days_passed < 2:
+                    return {
+                        "success": False,
+                        "error": "배송 중인 주문입니다. 배송 완료까지 기다려주세요."
+                    }
+
+                # 반품 기간 체크 (배송 완료 후 7일, 총 11일 이내)
+                if days_passed > 11:
+                    return {
+                        "success": False,
+                        "error": "반품 가능 기간(배송 완료 후 7일)이 지났습니다."
+                    }
+
+            # 이미 클레임이 있는지 확인
+            existing_claim = await self.db.claims.find_one({
+                "order_id": order_id,
+                "type": "return",
+                "status": {"$in": ["pending", "approved"]}
+            })
+
+            if existing_claim:
+                return {
+                    "success": False,
+                    "error": "이미 반품 신청된 주문입니다."
+                }
+
+            # 판매자 ID 추출
+            order_items = order.get("items", [])
+            if not order_items:
+                return {
+                    "success": False,
+                    "error": "주문 상품 정보가 없습니다."
+                }
+
+            seller_id = order_items[0].get("sellerId") or order_items[0].get("seller_id")
+
+            # claim_id 생성
+            import random
+            now = datetime.now()
+            date_str = now.strftime("%Y%m%d")
+            random_str = str(random.randint(1000, 9999))
+            claim_id = f"CL-{date_str}-{random_str}"
+
+            # 반품 금액 계산
+            refund_amount = sum(item.get("price", 0) * item.get("quantity", 1) for item in items)
+
+            # items를 DB 스키마에 맞게 변환
+            formatted_items = []
+            for item in items:
+                formatted_items.append({
+                    "product_id": item.get("product_id", ""),
+                    "product_name": item.get("product_name", ""),
+                    "quantity": item.get("quantity", 1),
+                    "price": item.get("price", 0),
+                    "image_url": item.get("image_url"),
+                    "selected_color": item.get("selected_color"),
+                    "selected_size": item.get("selected_size"),
+                })
+
+            # 클레임 데이터 생성
+            claim_data = {
+                "claim_id": claim_id,
+                "type": "return",
+                "order_id": order_id,
+                "user_id": user_id,
+                "seller_id": seller_id,
+                "items": formatted_items,
+                "reason": reason,
+                "reason_detail": reason_detail,
+                "images": [],
+                "status": "pending",
+                "refund_amount": refund_amount,
+                "created_at": datetime.now(timezone.utc),
+                "updated_at": datetime.now(timezone.utc),
+            }
+
+            # DB 저장
+            await self.db.claims.insert_one(claim_data)
+
+            logger.info(
+                f"[Tool] request_return: success - Claim ID: {claim_id}")
+
+            # reason 한글 변환
+            reason_map = {
+                "defective": "불량/하자",
+                "wrong_product": "다른 상품 배송",
+                "not_as_described": "상품 설명과 다름",
+                "change_mind": "단순변심",
+                "other": "기타"
+            }
+
+            # 반품 상품 이름 목록
+            product_names = [item.get("product_name", "") for item in formatted_items]
+
+            return {
+                "success": True,
+                "claim_id": claim_id,
+                "order_id": order_id,
+                "order_name": order.get("order_name", ""),
+                "products": product_names,
+                "reason": reason_map.get(reason, reason),
+                "reason_detail": reason_detail,
+                "refund_amount": refund_amount,
+                "message": f"반품 신청이 완료되었습니다. (접수번호: {claim_id})"
+            }
+
+        except Exception as e:
+            logger.error(f"[Tool] request_return error: {e}", exc_info=True)
+            return {"error": str(e), "success": False}
+
     def get_handlers_dict(self) -> Dict[str, Any]:
         """Tool 이름 → Handler 함수 매핑 반환"""
         return {
@@ -1531,5 +1929,7 @@ class ToolHandlers:
             "add_from_recent_search": self.add_from_recent_search,
             "get_order_detail": self.get_order_detail,
             "get_recently_viewed": self.get_recently_viewed,
-            "semantic_search": self.semantic_search
+            "semantic_search": self.semantic_search,
+            "cancel_order": self.cancel_order,
+            "request_return": self.request_return
         }

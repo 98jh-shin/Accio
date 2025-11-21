@@ -501,6 +501,24 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                 }
             }
 
+        # 반품/취소 신청
+        elif tool_name == "cancel_order" or tool_name == "request_return":
+            if tool_result.get("success"):
+                return {
+                    "type": "VIEW_CLAIM_HISTORY",
+                    "params": {
+                        "claim_id": tool_result.get("claim_id"),
+                        "message": tool_result.get("message")
+                    }
+                }
+            else:
+                return {
+                    "type": "CHAT",
+                    "params": {
+                        "error": tool_result.get("error")
+                    }
+                }
+
         # 기타 Tool (action 불필요)
         return None
 

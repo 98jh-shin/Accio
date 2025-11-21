@@ -22,6 +22,7 @@ import { ImageWithFallback } from "./figma/ImageWithFallback";
 import { Badge } from "./ui/badge";
 import { CartPage } from "./CartPage";
 import { WishlistPage } from "./WishlistPage";
+import { ClaimHistoryPage } from "./ClaimHistoryPage";
 import Lottie from "lottie-react";
 import main2Animation from "../assets/main2.json";
 import ai_main1Animation from "../assets/ai_main1.json";
@@ -527,6 +528,11 @@ export function AISearchPage() {
           setDataError(action.params.error);
           setIsLoadingData(false);
         }
+        break;
+      case "VIEW_CLAIM_HISTORY":
+        // 반품/취소 내역 페이지 표시
+        setContentType("claimHistory");
+        setIsLoadingData(false);
         break;
       case "CHAT":
       case "ERROR":
@@ -1510,6 +1516,9 @@ export function AISearchPage() {
 
           {/* 찜 목록 */}
           {contentType === "wishlist" && <WishlistPage />}
+
+          {/* 취소/반품 내역 */}
+          {contentType === "claimHistory" && <ClaimHistoryPage />}
         </div>
 
         {/* 우측 채팅 영역 */}
