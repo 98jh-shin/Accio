@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState, useCallback } from "react";
+﻿import { useEffect, useRef, useState, useCallback, startTransition } from "react";
 import {
   Sparkles,
   Loader2,
@@ -541,6 +541,7 @@ export function AISearchPage() {
 
     // Assistant 메시지를 위한 임시 상태
     let accumulatedText = "";
+    let rafId: number | null = null;
 
     // 이미지 참조 저장 (에러 시에도 정리 보장)
     const imagesToCleanup = [...uploadedImages];
@@ -616,18 +617,25 @@ export function AISearchPage() {
                 const data = JSON.parse(dataStr);
 
                 if (data.text) {
-                  // 텍스트 델타 수신 - 실시간 업데이트
+                  // 텍스트 델타 수신 - requestAnimationFrame으로 최적화된 업데이트
                   accumulatedText += data.text;
-                  setMessages((prev) => {
-                    const newMessages = [...prev];
-                    // 마지막 메시지 (assistant)를 업데이트
-                    const lastIndex = newMessages.length - 1;
-                    newMessages[lastIndex] = {
-                      role: "assistant",
-                      content: accumulatedText,
-                    };
-                    return newMessages;
-                  });
+
+                  // 이미 예약된 업데이트가 없을 때만 새로 예약
+                  if (!rafId) {
+                    rafId = requestAnimationFrame(() => {
+                      startTransition(() => {
+                        setMessages((prev) => {
+                          const newMessages = [...prev];
+                          newMessages[prev.length - 1] = {
+                            role: "assistant",
+                            content: accumulatedText,
+                          };
+                          return newMessages;
+                        });
+                      });
+                      rafId = null; // 업데이트 완료 후 초기화
+                    });
+                  }
                 } else if (data.action) {
                   // Action 수신 - 즉시 화면에 표시 (백엔드에서 변환 완료)
                   handleAction(data.action);
@@ -635,16 +643,21 @@ export function AISearchPage() {
                   // 완료 메시지 - conversation_id 반영
                   setConversationId(data.conversation_id);
                 } else if (data.error) {
-                  // 에러 메시지
+                  // 에러 메시지 - 안전한 체크 포함
                   console.error("Stream error:", data.error);
                   setMessages((prev) => {
+                    if (prev.length === 0) return prev;
+
                     const newMessages = [...prev];
-                    // 마지막 메시지 (assistant)를 에러 메시지로 업데이트
                     const lastIndex = newMessages.length - 1;
-                    newMessages[lastIndex] = {
-                      role: "assistant",
-                      content: data.error,
-                    };
+
+                    if (newMessages[lastIndex].role === "assistant") {
+                      newMessages[lastIndex] = {
+                        ...newMessages[lastIndex],
+                        content: data.error,
+                      };
+                    }
+
                     return newMessages;
                   });
                 }
@@ -666,6 +679,28 @@ export function AISearchPage() {
         } catch (error) {
           console.error("Reader cleanup error:", error);
         }
+
+        // 대기 중인 requestAnimationFrame 취소
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+        }
+
+        // 마지막 텍스트 업데이트 보장 (안전한 체크 포함)
+        setMessages((prev) => {
+          if (prev.length === 0) return prev;
+
+          const newMessages = [...prev];
+          const lastIndex = newMessages.length - 1;
+
+          if (newMessages[lastIndex].role === "assistant") {
+            newMessages[lastIndex] = {
+              ...newMessages[lastIndex],
+              content: accumulatedText,
+            };
+          }
+
+          return newMessages;
+        });
       }
 
       // 스트림 완료 - action은 이미 즉시 처리됨
