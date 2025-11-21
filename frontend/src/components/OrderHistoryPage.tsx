@@ -47,9 +47,10 @@ interface Order {
   approved_at: string;
   created_at: string;
   claim?: Claim;
+  calculated_status?: "pending" | "shipping" | "completed" | "canceled";
 }
 
-// 주문 상태를 계산하는 함수
+// 주문 상태를 계산하는 함수 (판매자쪽과 동기화)
 function getOrderStatusDisplay(order: Order): { label: string; color: string } {
   // 클레임 상태가 있으면 우선 표시
   if (order.claim) {
@@ -76,44 +77,39 @@ function getOrderStatusDisplay(order: Order): { label: string; color: string } {
     }
   }
 
-  const status = order.status?.toUpperCase();
+  // 백엔드에서 계산된 상태 사용 (판매자쪽과 동일한 로직)
+  let calculatedStatus = order.calculated_status;
 
-  // 명확한 상태는 그대로 표시
-  if (status === "COMPLETED") {
-    return { label: "배송 완료", color: "bg-blue-100 text-blue-600" };
-  }
-  if (status === "SHIPPING") {
-    return { label: "배송 중", color: "bg-purple-100 text-purple-600" };
-  }
-  if (status === "CANCELED") {
-    return { label: "주문 취소", color: "bg-red-100 text-red-600" };
-  }
-
-  // PAID 상태는 날짜 기반으로 예상 상태 표시
-  if (status === "PAID") {
+  // calculated_status가 없으면 프론트엔드에서 계산 (fallback)
+  if (!calculatedStatus) {
     try {
-      const approvedAt = new Date(order.approved_at);
+      const createdAt = new Date(order.created_at);
       const now = new Date();
       const daysPassed = Math.floor(
-        (now.getTime() - approvedAt.getTime()) / (1000 * 60 * 60 * 24)
+        (now.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24)
       );
 
-      if (daysPassed < 2) {
-        return { label: "배송 준비중", color: "bg-yellow-100 text-yellow-600" };
+      if (daysPassed < 1) {
+        calculatedStatus = "pending";
       } else if (daysPassed < 4) {
-        return { label: "배송 중", color: "bg-purple-100 text-purple-600" };
-      } else if (daysPassed <= 11) {
-        return { label: "배송 완료", color: "bg-blue-100 text-blue-600" };
+        calculatedStatus = "shipping";
       } else {
-        return { label: "구매 확정", color: "bg-green-100 text-green-600" };
+        calculatedStatus = "completed";
       }
     } catch (error) {
-      return { label: "결제 완료", color: "bg-emerald-100 text-emerald-600" };
+      calculatedStatus = "pending";
     }
   }
 
-  // 기타 상태
-  return { label: status || "알 수 없음", color: "bg-gray-100 text-gray-600" };
+  // 계산된 상태를 라벨로 변환
+  const statusMap: Record<string, { label: string; color: string }> = {
+    pending: { label: "배송 준비중", color: "bg-yellow-100 text-yellow-600" },
+    shipping: { label: "배송 중", color: "bg-purple-100 text-purple-600" },
+    completed: { label: "배송 완료", color: "bg-blue-100 text-blue-600" },
+    canceled: { label: "주문 취소", color: "bg-red-100 text-red-600" },
+  };
+
+  return statusMap[calculatedStatus] || { label: "알 수 없음", color: "bg-gray-100 text-gray-600" };
 }
 
 export function OrderHistoryPage() {
@@ -215,14 +211,9 @@ export function OrderHistoryPage() {
       const statusDisplay = getOrderStatusDisplay(order);
       const label = statusDisplay.label;
 
-      if (activeTab === "preparing" && !label.includes("준비중")) return false;
-      if (
-        activeTab === "shipping" &&
-        !label.includes("배송") &&
-        !label.includes("배송 중")
-      )
-        return false;
-      if (activeTab === "completed" && !label.includes("완료")) return false;
+      if (activeTab === "preparing" && label !== "배송 준비중") return false;
+      if (activeTab === "shipping" && label !== "배송 중") return false;
+      if (activeTab === "completed" && label !== "배송 완료") return false;
       if (
         activeTab === "canceled" &&
         !label.includes("취소") &&
@@ -250,14 +241,13 @@ export function OrderHistoryPage() {
   const orderCounts = {
     all: orders.length,
     preparing: orders.filter((o) =>
-      getOrderStatusDisplay(o).label.includes("준비중")
+      getOrderStatusDisplay(o).label === "배송 준비중"
     ).length,
-    shipping: orders.filter((o) => {
-      const label = getOrderStatusDisplay(o).label;
-      return label.includes("배송") || label.includes("배송 중");
-    }).length,
+    shipping: orders.filter((o) =>
+      getOrderStatusDisplay(o).label === "배송 중"
+    ).length,
     completed: orders.filter((o) =>
-      getOrderStatusDisplay(o).label.includes("완료")
+      getOrderStatusDisplay(o).label === "배송 완료"
     ).length,
     canceled: orders.filter((o) => {
       const label = getOrderStatusDisplay(o).label;

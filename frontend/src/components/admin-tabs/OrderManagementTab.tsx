@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
-import { AlertTriangle, Truck, Check, X as XIcon } from "lucide-react";
+import { AlertTriangle, Truck, Check, X as XIcon, Search } from "lucide-react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
+import { Input } from "../ui/input";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
 
@@ -88,6 +89,15 @@ export function OrderManagementTab() {
   );
   const [selectedOrder, setSelectedOrder] = useState<SellerOrder | null>(null);
   const [isUpdatingOrder, setIsUpdatingOrder] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchTrigger, setSearchTrigger] = useState(0);
+
+  // 검색 submit 핸들러
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setOrderPage(1);
+    setSearchTrigger((prev) => prev + 1);
+  };
 
   // 주문 대시보드 로드
   const loadOrderDashboard = useCallback(async () => {
@@ -126,12 +136,17 @@ export function OrderManagementTab() {
       if (orderTab) {
         params.set("status_filter", orderTab);
       }
+      if (searchQuery) {
+        params.set("q", searchQuery);
+      }
 
       const response = await fetch(`/api/seller/orders?${params.toString()}`, {
         credentials: "include",
       });
       if (!response.ok) throw new Error("주문 목록 조회 실패");
       const data = await response.json();
+
+      // 백엔드에서 이미 계산된 상태를 사용
       setOrders(data.items || []);
       setOrderTotal(data.total || 0);
     } catch (error) {
@@ -140,7 +155,8 @@ export function OrderManagementTab() {
     } finally {
       setIsLoadingOrders(false);
     }
-  }, [orderLimit, orderPage, orderTab]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderLimit, orderPage, orderTab, searchTrigger]);
 
   // 주문 상태 변경
   const handleChangeOrderStatus = async (
@@ -184,6 +200,19 @@ export function OrderManagementTab() {
 
   return (
     <div className="p-8">
+      {/* 검색창 */}
+      <form onSubmit={handleSearchSubmit} className="mb-6">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
+          <Input
+            placeholder="주문번호, 고객명, 상품명으로 검색..."
+            className="pl-10"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+      </form>
+
       {/* 상태별 탭 */}
       <div className="mb-6 flex gap-2 overflow-x-auto custom-scrollbar border-b border-gray-200">
         {ORDER_TABS.map((tab) => {

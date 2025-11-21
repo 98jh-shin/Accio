@@ -13,6 +13,7 @@ import json
 from .models import ORDERS_COL
 from .database import get_db
 from .user_router import get_current_user
+from .seller_ordermanage import calculate_delivery_status
 from .schemas import (
     SellerProductCreate,
     SellerProductUpdate,
@@ -360,21 +361,23 @@ async def get_seller_dashboard(
         "items.sellerId": seller_id
     })
     
-    # 주문 상태별 통계
-    pending_count = await db[ORDERS_COL].count_documents({
-        "status": {"$in": ["PAID", "PENDING"]},
+    # 주문 상태별 통계 - calculate_delivery_status를 사용하여 날짜 기준 계산
+    all_orders = await db[ORDERS_COL].find({
         "items.sellerId": seller_id
-    })
+    }).to_list(length=None)
 
-    shipping_count = await db[ORDERS_COL].count_documents({        
-        "status": "SHIPPING",
-        "items.sellerId": seller_id
-    })
+    pending_count = 0
+    shipping_count = 0
+    completed_count = 0
 
-    completed_count = await db[ORDERS_COL].count_documents({       
-        "status": "COMPLETED",
-        "items.sellerId": seller_id
-    })
+    for order in all_orders:
+        calculated_status = calculate_delivery_status(order.get("created_at"))
+        if calculated_status == "pending":
+            pending_count += 1
+        elif calculated_status == "shipping":
+            shipping_count += 1
+        elif calculated_status == "completed":
+            completed_count += 1
 
     # 재고 알림
     out_of_stock_count = await db[PRODUCTS_COL].count_documents({

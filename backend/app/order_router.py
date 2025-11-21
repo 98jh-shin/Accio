@@ -5,6 +5,7 @@ from .database import get_db
 from .models import ORDERS_COL, USERS_COL
 from .auth_router import COOKIE_ACCESS
 from .security import decode_token
+from .seller_ordermanage import calculate_delivery_status
 from typing import List, Dict, Any
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -46,9 +47,12 @@ async def get_orders(
         cursor = db[ORDERS_COL].find({"user_id": current_user["_id"]}).sort("created_at", -1)
         orders = await cursor.to_list(length=100)  # 최대 100개
 
-        # MongoDB의 _id를 문자열로 변환
+        # MongoDB의 _id를 문자열로 변환 및 배송 상태 계산
         for order in orders:
             order["_id"] = str(order["_id"])
+            # 판매자쪽과 동일한 로직으로 배송 상태 계산
+            calculated_status = calculate_delivery_status(order.get("created_at"))
+            order["calculated_status"] = calculated_status
 
         return orders
     except Exception as e:
