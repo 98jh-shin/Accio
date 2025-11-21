@@ -98,7 +98,15 @@ interface WishlistItem {
   added_at?: string;
 }
 
-export function AISearchPage() {
+interface AISearchPageProps {
+  variant?: "page" | "widget";
+  onCloseWidget?: () => void;
+}
+
+export function AISearchPage({
+  variant = "page",
+  onCloseWidget,
+}: AISearchPageProps = {}) {
   const navigate = useNavigate();
   const location = useLocation();
   const incomingQuery = (location.state as { query?: string } | null)?.query;
@@ -1253,38 +1261,55 @@ export function AISearchPage() {
     }
   }, [location, restoreLatest]);
 
-  return (
-    <div className="flex flex-col h-screen bg-brand-main">
-      {/* Header (fixed position) */}
-      <Header isFixed={true} hideHeader={hideHeader} />
+  const isWidget = variant === "widget";
 
-      {/* 토글 버튼 (헤더와 함께 이동) */}
-      <div
-        className="flex items-center justify-center bg-brand-main py-0 z-40 transition-all duration-300 fixed left-0 right-0"
-        style={{
-          top: hideHeader ? "0px" : "145px",
-        }}>
-        <button
-          onClick={toggleHeader}
-          className="absolute top-1 flex items-center gap-2 px-1 py-1 rounded-full bg-brand-orange text-white hover:bg-orange-400 transition-colors">
-          {hideHeader ? (
-            <ChevronDown className="h-4 w-4" />
-          ) : (
-            <ChevronUp className="h-4 w-4" />
-          )}
-        </button>
-      </div>
+  return (
+    <div
+      className={`flex flex-col bg-brand-main ${
+        isWidget
+          ? "h-full w-full rounded-[32px] shadow-[0_25px_80px_rgba(0,0,0,0.35)]"
+          : "h-screen"
+      }`}>
+      {!isWidget && (
+        <>
+          {/* Header (fixed position) */}
+          <Header isFixed={true} hideHeader={hideHeader} />
+
+          {/* 토글 버튼 (헤더와 함께 이동) */}
+          <div
+            className="flex items-center justify-center bg-brand-main py-0 z-40 transition-all duration-300 fixed left-0 right-0"
+            style={{
+              top: hideHeader ? "0px" : "145px",
+            }}>
+            <button
+              onClick={toggleHeader}
+              className="absolute top-1 flex items-center gap-2 px-1 py-1 rounded-full bg-brand-orange text-white hover:bg-orange-400 transition-colors">
+              {hideHeader ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronUp className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        </>
+      )}
 
       {/* 메인 콘텐츠 영역 */}
       <div
-        className="flex flex-1 overflow-hidden transition-all duration-300"
+        className={`flex flex-1 min-h-0 overflow-hidden ${
+          isWidget
+            ? "rounded-[32px] border border-white/10"
+            : "transition-all duration-300"
+        }`}
         style={{
           marginTop: hideHeader ? "0" : "0",
         }}>
         {/* 좌측 결과 영역 */}
         <div
           ref={resultsContainerRef}
-          className="flex-1 overflow-y-auto custom-scrollbar custom-scrollbar bg-gradient-to-b from-purple-50 via-pink-50 to-white">
+          className={`flex-1 overflow-y-auto custom-scrollbar custom-scrollbar bg-gradient-to-b from-purple-50 via-pink-50 to-white ${
+            isWidget ? "hidden" : ""
+          }`}>
           {contentType === "idle" && (
             <div className="flex h-full flex-col items-center justify-center px-6 py-12 md:px-8">
               {isLoading ? (
@@ -1876,10 +1901,34 @@ export function AISearchPage() {
         </div>
 
         {/* 우측 채팅 영역 */}
-        <div className="flex w-[400px] flex-col border-l border-gray-200 bg-brand-main">
+        <div
+          className={`flex min-h-0 flex-col bg-brand-main ${
+            isWidget
+              ? "w-full border border-white/10"
+              : "w-[400px] border-l border-gray-200"
+          }`}>
+          {isWidget && (
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 text-white">
+              <div>
+                <p className="text-sm font-semibold text-brand-orange">
+                  Accio AI
+                </p>
+                <p className="text-xs text-brand-orange">무엇이든 물어보세요</p>
+              </div>
+              {onCloseWidget && (
+                <button
+                  type="button"
+                  onClick={onCloseWidget}
+                  className="rounded-full p-2 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  aria-label="AI 채팅 닫기">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
           {/* 채팅 메시지 영역 */}
           <div
-            className="flex-1 overflow-y-auto custom-scrollbar px-4 py-4 scrollbar-hide"
+            className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 py-4 scrollbar-hide`}
             ref={chatContainerRef}>
             <div className="space-y-4">
               {messages.map((msg, idx) => (
@@ -1895,7 +1944,10 @@ export function AISearchPage() {
           </div>
 
           {/* 입력창 영역 */}
-          <div className="border-t border-gray-200 bg-brand-main p-4">
+          <div
+            className={`border-t bg-brand-main p-4 ${
+              isWidget ? "border-white/10" : "border-gray-200"
+            }`}>
             {uploadedImages.length > 0 && (
               <div className="mb-3 flex flex-wrap gap-2">
                 {uploadedImages.map((img, index) => (

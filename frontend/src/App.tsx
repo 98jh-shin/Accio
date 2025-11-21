@@ -1,4 +1,4 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState, useCallback } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { Header } from "./components/Header";
 import { HomePage } from "./components/HomePage";
@@ -26,8 +26,11 @@ import { BecomeSellerPage } from "./components/BecomeSellerPage";
 import axios, { AxiosError, AxiosRequestConfig } from "axios";
 import { useAppState } from "./context/app-state";
 import { PromoPage } from "./components/PromoPage";
+import { FloatingChatButton } from "./components/FloatingChatButton";
+import { AiChatWidget } from "./components/AiChatWidget";
 function ScrollToTop() {
   const location = useLocation();
+  const [isChatWidgetOpen, setChatWidgetOpen] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -129,10 +132,26 @@ function useJwtRefreshInterceptor() {
 function AppRoutes() {
   useJwtRefreshInterceptor();
   const location = useLocation();
+  const [isChatWidgetOpen, setChatWidgetOpen] = useState(false);
 
   // AI Search 페이지에서는 Header를 렌더링하지 않음 (AISearchPage에서 직접 렌더링)
   const isAiSearchPage = location.pathname === "/aisearch";
   const shouldShowHeader = !isAiSearchPage;
+  const shouldShowChatButton = !isAiSearchPage;
+
+  useEffect(() => {
+    if (isAiSearchPage && isChatWidgetOpen) {
+      setChatWidgetOpen(false);
+    }
+  }, [isAiSearchPage, isChatWidgetOpen]);
+
+  const handleToggleChat = useCallback(() => {
+    setChatWidgetOpen((prev) => !prev);
+  }, []);
+
+  const handleCloseChat = useCallback(() => {
+    setChatWidgetOpen(false);
+  }, []);
 
   return (
     <>
@@ -166,6 +185,12 @@ function AppRoutes() {
           <Route path="/payment/fail" element={<PaymentFail />} />
         </Routes>
       </main>
+      {shouldShowChatButton && (
+        <>
+          <FloatingChatButton onClick={handleToggleChat} />
+          <AiChatWidget isOpen={isChatWidgetOpen} onClose={handleCloseChat} />
+        </>
+      )}
       <Toaster
         position="top-center"
         expand
