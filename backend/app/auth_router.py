@@ -228,6 +228,10 @@ async def logout(request: Request, response: Response, db: AsyncIOMotorDatabase 
                 # Redis에서 해당 사용자의 모든 대화 삭제
                 await redis_client.delete_user_conversations(user_id)
                 print(f"[Logout] Redis에서 대화 히스토리 삭제: user {user_id}")
+
+                # 최신 검색/추천 결과 캐시 삭제
+                await redis_client.delete_latest_results(user_id)
+
         except Exception as e:
             print(f"[Logout] 로그아웃 처리 중 오류: {e}")
 

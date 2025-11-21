@@ -526,6 +526,11 @@ class RedisClient:
         try:
             await self.redis.setex(key, self.ttl_conversations, json.dumps(messages, ensure_ascii=False))
             await self.redis.setex(f"conversation:last:{user_id}", self.ttl_conversations, conversation_id)
+            # 최근 대화 목록 갱신 (중복 제거 후 앞에 추가, 최대 10개 유지)
+            list_key = f"conversation:list:{user_id}"
+            await self.redis.lrem(list_key, 0, conversation_id)
+            await self.redis.lpush(list_key, conversation_id)
+            await self.redis.ltrim(list_key, 0, 9)
             return True
         except Exception as e:
             logger.error(f"[Redis] save_conversation 실패: {e}")
@@ -588,6 +593,35 @@ class RedisClient:
         except Exception as e:
             logger.error(f"[Redis] get_latest_results 실패: {e}")
             return None, {}
+
+    async def delete_latest_results(self, user_id: str) -> bool:
+        """
+        최신 검색/추천 결과 캐시 삭제 (로그아웃 시 호출)
+        """
+        if not self.redis:
+            return False
+        try:
+            key = f"conversation:latest_results:{user_id}"
+            await self.redis.delete(key)
+            logger.info(f"[Redis] 최신 결과 캐시 삭제: user {user_id}")
+            return True
+        except Exception as e:
+            logger.error(f"[Redis] 최신 결과 캐시 삭제 실패: {e}")
+            return False
+
+    async def get_conversation_list(self, user_id: str, limit: int = 10) -> List[str]:
+        """
+        사용자별 최근 대화 ID 목록 조회 (최신 순)
+        """
+        if not self.redis:
+            return []
+        try:
+            key = f"conversation:list:{user_id}"
+            conv_ids = await self.redis.lrange(key, 0, limit - 1)
+            return conv_ids or []
+        except Exception as e:
+            logger.error(f"[Redis] 대화 목록 조회 실패: {e}")
+            return []
 
 
 # 글로벌 Redis 클라이언트 인스턴스

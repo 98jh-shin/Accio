@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Sparkles,
   Loader2,
@@ -100,6 +100,7 @@ const EXAMPLE_SEARCHES = [
 export function AISearchPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const incomingQuery = (location.state as { query?: string } | null)?.query;
   const { hideHeader, toggleHeader } = useHeaderVisibility();
   const { currentUser, setSearchQuery, refreshCart } = useAppState();
   const [searchInput, setSearchInput] = useState("");
@@ -122,6 +123,8 @@ export function AISearchPage() {
   const [isRestoringState, setIsRestoringState] = useState(false);
   const [animationStep, setAnimationStep] = useState<0 | 1 | 2>(0); // 0: main2, 1: ai_main1, 2: last
   const animationIndexRef = useRef(0); // 애니메이션 인덱스 추적 (클로저 문제 해결)
+  const skipAutoScrollRef = useRef(false);
+  const isFetchingPrevRef = useRef(false);
 
   // 데이터 관련 상태
   const [currentSearchQuery, setCurrentSearchQuery] = useState("");
@@ -131,6 +134,9 @@ export function AISearchPage() {
   const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [isRestoringLatest, setIsRestoringLatest] = useState(false);
+  const [conversationList, setConversationList] = useState<string[]>([]);
+  const [prevConversationIndex, setPrevConversationIndex] = useState(1); // 0은 최신(현재)이라 1부터 이전 대화
 
   // 다중 검색 관련 상태
   const [multiSearchResults, setMultiSearchResults] = useState<
@@ -815,59 +821,178 @@ export function AISearchPage() {
 
   // 채팅 메시지 자동 스크롤
   useEffect(() => {
+    if (skipAutoScrollRef.current) {
+      skipAutoScrollRef.current = false;
+      return;
+    }
     if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages]);
 
-  // 상태 복원 (컴포넌트 마운트 시)
-  useEffect(() => {
-    const restore = async () => {
+  // 최신 대화/결과 복원 함수 (명시적 호출 또는 자동 복원에 사용)
+  const restoreLatest = useCallback(
+    async (withResults: boolean = true) => {
       if (!currentUser?.id) {
         setIsRestoringState(false);
         return;
-      }
-      setIsRestoringState(true);
-      try {
-        const [historyRes, resultsRes] = await Promise.all([
-          fetch(`${API_URL}/api/chat/history/latest`, {
-            credentials: "include",
-          }),
-          fetch(`${API_URL}/api/chat/latest_results`, {
-            credentials: "include",
-          }),
-        ]);
+    }
+    setIsRestoringLatest(true);
+    setIsRestoringState(true);
+    try {
+      const [historyRes, resultsRes] = await Promise.all([
+        fetch(`${API_URL}/api/chat/history/latest`, {
+          credentials: "include",
+        }),
+        fetch(`${API_URL}/api/chat/latest_results`, {
+          credentials: "include",
+        }),
+      ]);
 
-        if (historyRes.ok) {
-          const data = await historyRes.json();
-          if (data.messages?.length) {
-            setMessages(data.messages);
-            if (data.conversation_id) setConversationId(data.conversation_id);
+      if (historyRes.ok) {
+        const data = await historyRes.json();
+        if (data.messages?.length) {
+          setMessages(data.messages);
+          if (data.conversation_id) setConversationId(data.conversation_id);
+        }
+      }
+
+      if (withResults && resultsRes.ok) {
+        const data = await resultsRes.json();
+        if (data.payload) {
+          handleAction(data.payload);
+        } else if (data.products?.length) {
+          setProducts(data.products);
+          if (contentType === "idle") {
+            setContentType("products");
           }
         }
+      }
+    } catch (e) {
+      console.error("[AI Search] restore failed", e);
+    } finally {
+      setIsRestoringState(false);
+      setIsRestoringLatest(false);
+    }
+    },
+    [contentType, currentUser?.id]
+  );
 
-        if (resultsRes.ok) {
-          const data = await resultsRes.json();
-          // 백엔드가 즉시 전송했던 Action payload를 그대로 복원
-          if (data.payload) {
-            handleAction(data.payload);
-          } else if (data.products?.length) {
-            // 구버전 호환: products 배열만 있을 때
-            setProducts(data.products);
-            if (contentType === "idle") {
-              setContentType("products");
+  const fetchConversationList = useCallback(async () => {
+    if (!currentUser?.id) return [];
+    try {
+      const res = await fetch(`${API_URL}/api/chat/conversations`, {
+        credentials: "include",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const convs = Array.isArray(data.conversations)
+          ? (data.conversations as string[])
+          : [];
+        setConversationList(convs);
+        return convs;
+      }
+    } catch (e) {
+      console.error("[AI Search] failed to fetch conversation list", e);
+    }
+    return [];
+  }, [currentUser?.id]);
+
+  const loadPreviousConversation = useCallback(
+    async (scrollTriggered: boolean = false) => {
+      if (!currentUser || isRestoringLatest || isRestoringState || isFetchingPrevRef.current) return;
+      isFetchingPrevRef.current = true;
+
+      let prevScrollTop = 0;
+      let prevScrollHeight = 0;
+      if (scrollTriggered && chatContainerRef.current) {
+        prevScrollTop = chatContainerRef.current.scrollTop;
+        prevScrollHeight = chatContainerRef.current.scrollHeight;
+      }
+
+      let list = conversationList;
+      if (list.length === 0) {
+        list = await fetchConversationList();
+        setPrevConversationIndex(1); // 초기화: index 1부터 이전 대화
+      }
+      if (list.length < 2 || prevConversationIndex >= list.length) {
+        isFetchingPrevRef.current = false;
+        return;
+      }
+      const targetConvId = list[prevConversationIndex];
+      setPrevConversationIndex(prevConversationIndex + 1);
+      setIsRestoringLatest(true);
+      try {
+        const res = await fetch(
+          `${API_URL}/api/chat/history/${targetConvId}`,
+          { credentials: "include" }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data.messages) {
+            // 자동 스크롤 막기 (버튼/스크롤 공통)
+            skipAutoScrollRef.current = true;
+            setMessages((prev) => [...data.messages, ...prev]);
+            if (scrollTriggered) {
+              // 앞에 prepend한 만큼 스크롤 위치 보정
+              requestAnimationFrame(() => {
+                const container = chatContainerRef.current;
+                if (!container) return;
+                const newHeight = container.scrollHeight;
+                const diff = newHeight - prevScrollHeight;
+                container.scrollTop = prevScrollTop + diff;
+              });
             }
           }
         }
       } catch (e) {
-        console.error("[AI Search] restore failed", e);
+        console.error("[AI Search] 이전 대화 불러오기 실패", e);
       } finally {
-        setIsRestoringState(false);
+        setIsRestoringLatest(false);
+        isFetchingPrevRef.current = false;
+      }
+    },
+    [
+      conversationList,
+      currentUser,
+      fetchConversationList,
+      isRestoringLatest,
+      isRestoringState,
+      prevConversationIndex,
+    ]
+  );
+
+  // 새 검색 경로로 진입했는지 표시 (헤더에서 query 전달 시 true)
+  const ignoreAutoRestoreRef = useRef(false);
+
+  // 상태 복원 (새로고침/뒤로가기 재진입 시 자동, 새 검색 진입 시 스킵)
+  useEffect(() => {
+    if (incomingQuery) {
+      // 다른 페이지에서 AI 검색 요청을 갖고 진입한 경우: 자동 복원 스킵
+      setIsRestoringState(false);
+      ignoreAutoRestoreRef.current = true;
+      return;
+    }
+    if (ignoreAutoRestoreRef.current) {
+      setIsRestoringState(false);
+      return;
+    }
+    // 새로고침/뒤로가기 등 state가 없을 때만 자동 복원
+    restoreLatest(true);
+  }, [incomingQuery, restoreLatest]);
+
+  // 채팅 영역 상단 스크롤 시 이전 대화 자동 로드
+  useEffect(() => {
+    const container = chatContainerRef.current;
+    if (!container) return;
+    const onScroll = () => {
+      if (container.scrollTop === 0) {
+        loadPreviousConversation(true);
       }
     };
-
-    restore();
-  }, [contentType, currentSearchQuery, currentUser?.id]);
+    container.addEventListener("scroll", onScroll);
+    return () => container.removeEventListener("scroll", onScroll);
+  }, [loadPreviousConversation]);
 
   // 컴포넌트 언마운트 시 모든 Object URL 정리 (메모리 누수 방지)
   useEffect(() => {
@@ -949,12 +1074,22 @@ export function AISearchPage() {
   useEffect(() => {
     const state = location.state as { query?: string } | null;
     if (state?.query) {
+      // 새 검색 요청이 들어오면 화면을 초기화하고 새 검색만 실행 (이전 대화는 버튼으로 수동 복원)
+      setMessages([]);
+      setConversationId("");
+      setProducts([]);
+      setMultiSearchResults({});
+      setSelectedMultiCategory("");
+      setContentType("idle");
+      setDataError(null);
+      setCurrentSearchQuery(state.query);
+      ignoreAutoRestoreRef.current = true; // 이후 자동 복원 금지
       // location.state에서 전달된 검색어로 AI 챗 실행
       handleSearchStream(state.query); // 스트리밍 버전 사용
       // state 초기화 (뒤로가기 시 중복 실행 방지)
       navigate(location.pathname, { replace: true, state: {} });
     }
-  }, [location]);
+  }, [location, restoreLatest]);
 
   return (
     <div className="flex flex-col h-screen bg-brand-main">
