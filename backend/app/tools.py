@@ -2071,13 +2071,17 @@ class ToolHandlers:
                     "total_matched": 0
                 }
 
-            # 리뷰 가져오기
-            reviews = product.get("reviews", [])
+            # reviews 컬렉션에서 활성 리뷰 가져오기
+            reviews_cursor = self.db.reviews.find({
+                "productId": product_id,
+                "status": "active"
+            })
+            reviews = await reviews_cursor.to_list(length=None)
 
             if not reviews:
                 return {
                     "product_id": product_id,
-                    "product_name": product.get("name", ""),
+                    "product_name": product.get("title", product.get("name", "")),
                     "keyword": keyword,
                     "reviews": [],
                     "total_matched": 0,
@@ -2148,8 +2152,11 @@ class ToolHandlers:
             # 제한
             limited_reviews = reviews[:limit]
 
-            # 통계 계산
-            total_reviews = len(product.get("reviews", []))
+            # 통계 계산 (reviews 컬렉션 기반)
+            total_reviews_count = await self.db.reviews.count_documents({
+                "productId": product_id,
+                "status": "active"
+            })
             avg_rating = sum(r.get("rating", 0) for r in limited_reviews) / len(limited_reviews) if limited_reviews else 0
 
             # 긍정/부정 분류 (간단한 휴리스틱)
@@ -2160,11 +2167,11 @@ class ToolHandlers:
             formatted_reviews = []
             for r in limited_reviews:
                 formatted_reviews.append({
-                    "id": r.get("id"),
+                    "id": r.get("reviewId", r.get("id")),
                     "userName": r.get("userName", "익명"),
                     "rating": r.get("rating", 0),
                     "content": r.get("content", ""),
-                    "date": r.get("date", ""),
+                    "date": r.get("createdAt", r.get("date", "")),
                     "helpful": r.get("helpful", 0),
                     "images": r.get("images", [])
                 })
@@ -2175,10 +2182,10 @@ class ToolHandlers:
             return {
                 "success": True,
                 "product_id": product_id,
-                "product_name": product.get("name", ""),
+                "product_name": product.get("title", product.get("name", "")),
                 "keyword": keyword,
                 "expanded_keywords": expanded_keywords,  # 동의어 포함
-                "total_reviews": total_reviews,
+                "total_reviews": total_reviews_count,
                 "total_matched": len(reviews),
                 "showing": len(formatted_reviews),
                 "avg_rating": round(avg_rating, 1),
