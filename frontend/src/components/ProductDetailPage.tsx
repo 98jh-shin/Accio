@@ -176,6 +176,14 @@ export function ProductDetailPage() {
   const highlightKeywords =
     searchParams.get("keywords")?.split(",").filter(Boolean) || [];
 
+  // 디버깅 로그
+  console.log("[ProductDetail] 🔍 URL 파라미터:", {
+    tab: defaultTab,
+    reviewIds: highlightReviewIds,
+    keywords: highlightKeywords,
+    fullURL: window.location.href
+  });
+
   // 하이라이트할 리뷰 ID 세트
   const [highlightedReviews, setHighlightedReviews] = useState<Set<string>>(
     new Set()
@@ -193,11 +201,26 @@ export function ProductDetailPage() {
   const sortedReviews = useMemo(() => {
     if (!product?.reviews) return [];
 
+    // 하이라이트 리뷰 ID Set (URL 파라미터 + state 모두 고려)
+    const highlightSet = new Set([
+      ...highlightReviewIds,
+      ...Array.from(highlightedReviews)
+    ]);
+
+    console.log("[ProductDetail] 📊 정렬 시작:", {
+      totalReviews: product.reviews.length,
+      highlightSet: Array.from(highlightSet),
+      sortOption: reviewSortOption
+    });
+
     // 하이라이트 리뷰와 일반 리뷰 분리
-    const highlighted = product.reviews.filter((r) =>
-      highlightedReviews.has(r.id)
-    );
-    const normal = product.reviews.filter((r) => !highlightedReviews.has(r.id));
+    const highlighted = product.reviews.filter((r) => highlightSet.has(r.id));
+    const normal = product.reviews.filter((r) => !highlightSet.has(r.id));
+
+    console.log("[ProductDetail] 📊 리뷰 분리:", {
+      highlighted: highlighted.length,
+      normal: normal.length
+    });
 
     // 정렬 함수
     const sortFunction = (a: any, b: any) => {
@@ -211,8 +234,16 @@ export function ProductDetailPage() {
         case "helpful":
           return (b.helpful || 0) - (a.helpful || 0);
         case "ai":
+          // AI가 보낸 순서(reviewIds 배열 순서)대로 정렬
+          const indexA = highlightReviewIds.indexOf(a.id);
+          const indexB = highlightReviewIds.indexOf(b.id);
+          // 둘 다 하이라이트 리뷰면 순서 유지
+          if (indexA !== -1 && indexB !== -1) {
+            return indexA - indexB;
+          }
+          return 0;
         default:
-          return 0; // 원래 순서 유지 (AI가 이미 정렬함)
+          return 0;
       }
     };
 
@@ -221,8 +252,17 @@ export function ProductDetailPage() {
     const sortedNormal = [...normal].sort(sortFunction);
 
     // 하이라이트 리뷰를 항상 상단에 배치
-    return [...sortedHighlighted, ...sortedNormal];
-  }, [product?.reviews, highlightedReviews, reviewSortOption]);
+    const result = [...sortedHighlighted, ...sortedNormal];
+
+    console.log("[ProductDetail] ✅ 정렬 완료:", {
+      총리뷰수: result.length,
+      상단하이라이트: sortedHighlighted.length,
+      하단일반: sortedNormal.length,
+      첫3개ID: result.slice(0, 3).map(r => r.id)
+    });
+
+    return result;
+  }, [product?.reviews, highlightedReviews, highlightReviewIds, reviewSortOption]);
 
   // URL 파라미터에서 리뷰 하이라이트 정보 초기화
   useEffect(() => {
@@ -711,9 +751,9 @@ export function ProductDetailPage() {
                 <div className="flex items-center justify-between">
                   <div className="text-sm text-gray-700">
                     총 <span className="font-semibold">{sortedReviews.length}</span>개의 리뷰
-                    {highlightedReviews.size > 0 && (
+                    {highlightReviewIds.length > 0 && (
                       <span className="ml-2 text-blue-600">
-                        (AI 추천 {highlightedReviews.size}개)
+                        (AI 추천 {highlightReviewIds.length}개)
                       </span>
                     )}
                   </div>
@@ -722,8 +762,8 @@ export function ProductDetailPage() {
                     onChange={(e) => setReviewSortOption(e.target.value)}
                     className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   >
-                    {/* AI 질문이 있을 때만 AI 추천순 옵션 표시 */}
-                    {highlightedReviews.size > 0 && (
+                    {/* AI 질문이 있을 때만 AI 관련순 옵션 표시 */}
+                    {highlightReviewIds.length > 0 && (
                       <option value="ai">AI 관련순</option>
                     )}
                     <option value="rating_high">평점 높은순</option>
@@ -736,7 +776,9 @@ export function ProductDetailPage() {
                 {/* 리뷰 목록 */}
                 <div className="space-y-4">
                   {sortedReviews.map((review, idx) => {
-                    const isHighlighted = highlightedReviews.has(review.id);
+                    const isHighlighted =
+                      highlightedReviews.has(review.id) ||
+                      highlightReviewIds.includes(review.id);
                     return (
                       <Card
                         key={review.id || `review-${idx}`}
