@@ -37,6 +37,7 @@ from .claim_router import router as claim_router
 from .seller_claim import router as seller_claim_router
 from .seller_ordermanage import router as seller_ordermanage_router
 from .chat_history import router as chat_history_router
+from .review_router import router as review_router
 import time
 import uuid
 import logging
@@ -118,6 +119,7 @@ app.include_router(vector_search_router, prefix="/api")
 app.include_router(claim_router, prefix="/api")
 app.include_router(seller_claim_router, prefix="/api")
 app.include_router(chat_history_router, prefix="/api")
+app.include_router(review_router, prefix="/api")
 
 @app.get("/health")
 async def health_check():

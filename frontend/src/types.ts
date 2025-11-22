@@ -84,15 +84,43 @@ export interface Order {
 }
 
 export interface Review {
-  id: string;
+  id: string;              // 기존 호환성 유지 (reviewId와 동일)
+  reviewId: string;        // 새 필드 (백엔드와 일치)
   productId: string;
   userId: string;
   userName: string;
   rating: number;
   content: string;
-  images?: string[];
-  date: string;
+  images: string[];
+  date?: string;           // 기존 호환성 유지 (deprecated)
+  createdAt: string;       // 새 필드
+  updatedAt: string;       // 새 필드
   helpful: number;
+  isHelpful?: boolean;     // 현재 사용자가 도움됨 눌렀는지 (클라이언트 상태)
+  status: "active" | "deleted";
+}
+
+export interface ReviewCreateRequest {
+  rating: number;
+  content: string;
+  images?: string[];
+}
+
+export interface ReviewUpdateRequest {
+  rating?: number;
+  content?: string;
+  images?: string[];
+}
+
+export interface ReviewListResponse {
+  total: number;
+  reviews: Review[];
+}
+
+export interface HelpfulResponse {
+  success: boolean;
+  helpful: number;
+  isHelpful: boolean;
 }
 
 export interface WishlistItem {
