@@ -181,23 +181,56 @@ export function ProductDetailPage() {
     new Set()
   );
 
+  // 리뷰 정렬 옵션 (AI 질문이 있으면 AI 관련순, 없으면 평점 높은순)
+  const [reviewSortOption, setReviewSortOption] = useState<string>(
+    highlightReviewIds.length > 0 ? "ai" : "rating_high"
+  );
+
   // ✅ Context의 wishlistMap에서 직접 읽기
   const isWishlisted = productId ? wishlistMap[productId] ?? false : false;
 
-  // 리뷰 정렬 (하이라이트된 리뷰를 상단에 배치)
+  // 리뷰 정렬 (하이라이트 우선 + 사용자 선택 옵션)
   const sortedReviews = useMemo(() => {
     if (!product?.reviews) return [];
+
+    // 하이라이트 리뷰와 일반 리뷰 분리
     const highlighted = product.reviews.filter((r) =>
       highlightedReviews.has(r.id)
     );
     const normal = product.reviews.filter((r) => !highlightedReviews.has(r.id));
-    return [...highlighted, ...normal];
-  }, [product?.reviews, highlightedReviews]);
+
+    // 정렬 함수
+    const sortFunction = (a: any, b: any) => {
+      switch (reviewSortOption) {
+        case "rating_high":
+          return (b.rating || 0) - (a.rating || 0);
+        case "rating_low":
+          return (a.rating || 0) - (b.rating || 0);
+        case "newest":
+          return (b.date || "").localeCompare(a.date || "");
+        case "helpful":
+          return (b.helpful || 0) - (a.helpful || 0);
+        case "ai":
+        default:
+          return 0; // 원래 순서 유지 (AI가 이미 정렬함)
+      }
+    };
+
+    // 각 그룹 내에서 정렬
+    const sortedHighlighted = [...highlighted].sort(sortFunction);
+    const sortedNormal = [...normal].sort(sortFunction);
+
+    // 하이라이트 리뷰를 항상 상단에 배치
+    return [...sortedHighlighted, ...sortedNormal];
+  }, [product?.reviews, highlightedReviews, reviewSortOption]);
 
   // URL 파라미터에서 리뷰 하이라이트 정보 초기화
   useEffect(() => {
     if (highlightReviewIds.length > 0) {
       setHighlightedReviews(new Set(highlightReviewIds));
+
+      // AI 질문으로 하이라이트된 경우 자동으로 AI 관련순으로 변경
+      setReviewSortOption("ai");
 
       // 첫 번째 하이라이트 리뷰로 스크롤 (리뷰 탭이 열린 후)
       setTimeout(() => {
@@ -673,6 +706,32 @@ export function ProductDetailPage() {
                     </div>
                   </div>
                 </Card>
+
+                {/* 리뷰 정렬 옵션 */}
+                <div className="flex items-center justify-between">
+                  <div className="text-sm text-gray-700">
+                    총 <span className="font-semibold">{sortedReviews.length}</span>개의 리뷰
+                    {highlightedReviews.size > 0 && (
+                      <span className="ml-2 text-blue-600">
+                        (AI 추천 {highlightedReviews.size}개)
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    value={reviewSortOption}
+                    onChange={(e) => setReviewSortOption(e.target.value)}
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  >
+                    {/* AI 질문이 있을 때만 AI 추천순 옵션 표시 */}
+                    {highlightedReviews.size > 0 && (
+                      <option value="ai">AI 관련순</option>
+                    )}
+                    <option value="rating_high">평점 높은순</option>
+                    <option value="rating_low">평점 낮은순</option>
+                    <option value="newest">최신순</option>
+                    <option value="helpful">도움됨순</option>
+                  </select>
+                </div>
 
                 {/* 리뷰 목록 */}
                 <div className="space-y-4">

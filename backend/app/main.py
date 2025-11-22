@@ -310,12 +310,13 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
     * items 구조: [{{product_id, product_name, quantity, price, image_url}}]
     * 예: "지난 주에 산 신발 반품해줘" -> search_orders_by_product -> request_return
 
-## 5. 리뷰 검색 (Action)
+## 5. 리뷰 검색 및 요약 (Action)
 - **search_reviews:** 특정 상품의 리뷰를 키워드로 검색하고 자동으로 리뷰 탭으로 이동
     * **사용 시나리오:**
         - "이 신발 등산용으로 괜찮아?"
         - "편안함 관련 리뷰 보여줘"
         - "일상 착용 리뷰 있어?"
+        - "두번째 상품 리뷰 어때?"
     * **파라미터:**
         - product_id (필수): 현재 보고 있는 상품 ID (대화 문맥에서 파악)
         - keyword (선택): 검색할 키워드 (예: "등산", "일상", "편안함", "내구성")
@@ -323,14 +324,18 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
         - limit (선택): 최대 결과 수 (기본: 5)
     * **동작:**
         - Tool 실행 후 자동으로 리뷰 탭으로 화면 전환
-        - 해당 키워드가 포함된 리뷰를 상단에 배치하고 하이라이트 표시
+        - 핵심 리뷰(도움됨, 키워드 관련성, 길이 기준)를 상단에 배치하고 하이라이트 표시
         - 첫 번째 관련 리뷰로 자동 스크롤
-    * **응답 가이드:**
-        - "{{keyword}} 관련 리뷰 {{total_matched}}개를 찾았습니다."
-        - 간단한 요약과 함께 자동으로 리뷰가 표시됨을 안내
+    * **응답 가이드 (CRITICAL - 반드시 따를 것):**
+        - ✅ **필수**: Tool 결과의 reviews 배열을 분석하여 **리뷰 내용을 3-5문장으로 요약**
+        - 긍정/부정 의견 언급 (positive_count, negative_count 활용)
+        - 키워드 관련 주요 의견 언급 (content 필드 분석)
+        - 평균 평점 및 총 리뷰 수 언급
+        - 자동으로 리뷰 탭으로 이동한다고 안내
+        - ❌ **금지**: "화면에 표시됩니다"만 말하고 끝내지 말 것
     * **주의:**
         - 현재 대화에서 상품을 언급하지 않았다면 먼저 상품 검색 필요
-        - product_id가 없으면 실행 불가
+        - product_id가 없으면 get_product_from_search로 상품 정보 먼저 획득
 
 # Scenarios Examples
 1. **"알리오 올리오 재료"**
@@ -361,8 +366,15 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
 
 7. **"이 신발 등산 리뷰 보여줘"**
    -> search_reviews(product_id="현재 상품 ID", keyword="등산")
-   -> (자동으로 리뷰 탭으로 이동, 등산 관련 리뷰 하이라이트)
-   -> 응답: "등산 관련 리뷰 3개를 찾았습니다. 화면에 표시됩니다."
+   -> (Tool 결과: 3개 리뷰, 평균 4.3점, 긍정 2개, 부정 0개)
+   -> 응답: "등산 관련 리뷰 3개를 분석했습니다. (평균 평점 4.3점) 대부분 접지력과 내구성이 뛰어나다고 평가하며, 특히 바위 지대에서도 안정적이라는 의견이 많습니다. 무게가 다소 무겁다는 언급은 있지만, 전반적으로 등산용으로 추천한다는 평가입니다. 리뷰 탭으로 이동하여 자세한 내용을 확인하실 수 있습니다."
+
+8. **"두번째 상품 리뷰 어때?"**
+   -> get_product_from_search(index=1)
+   -> (상품 ID 획득)
+   -> search_reviews(product_id="획득한 상품 ID")
+   -> (Tool 결과 분석 후 요약)
+   -> 응답: "[상품명]의 리뷰 152개를 분석했습니다. (평균 평점 4.1점) 디자인과 착용감이 좋다는 의견이 많지만, 내구성에 대한 우려가 일부 있습니다..."
 
 # Final Instruction
 사용자의 입력을 처리하고 Tool을 호출하거나 답변하세요.
@@ -602,11 +614,29 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                     }
                 }
 
+        # 검색 결과에서 상품 가져오기
+        elif tool_name == "get_product_from_search":
+            if tool_result.get("success"):
+                # 상품 정보가 있으면 단일 상품으로 표시 (Action 없음 - AI가 자연어로 설명)
+                return None
+            else:
+                return {
+                    "type": "CHAT",
+                    "params": {
+                        "error": tool_result.get("error", "상품을 찾을 수 없습니다.")
+                    }
+                }
+
         # 리뷰 검색
         elif tool_name == "search_reviews":
             if tool_result.get("success"):
                 # 리뷰 ID 목록 추출
                 review_ids = [r.get("id") for r in tool_result.get("reviews", []) if r.get("id")]
+
+                # 확장된 키워드 목록 (동의어 포함)
+                expanded_keywords = tool_result.get("expanded_keywords", [])
+                # 원래 키워드가 없으면 빈 문자열로 대체
+                original_keyword = tool_result.get("keyword") or ""
 
                 return {
                     "type": "VIEW_REVIEWS",
@@ -614,7 +644,8 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                         "product_id": tool_result.get("product_id"),
                         "product_name": tool_result.get("product_name"),
                         "reviewIds": review_ids,
-                        "keyword": tool_result.get("keyword"),
+                        "keyword": original_keyword,
+                        "keywords": ",".join(expanded_keywords) if expanded_keywords else original_keyword,  # 확장된 키워드 (쉼표 구분)
                         "total_matched": tool_result.get("total_matched", 0),
                         "showing": tool_result.get("showing", 0)
                     }
@@ -931,8 +962,15 @@ async def chat(http_request: Request, chat_request: ChatRequest):
 
 7. **"이 신발 등산 리뷰 보여줘"**
    -> search_reviews(product_id="현재 상품 ID", keyword="등산")
-   -> (자동으로 리뷰 탭으로 이동, 등산 관련 리뷰 하이라이트)
-   -> 응답: "등산 관련 리뷰 3개를 찾았습니다. 화면에 표시됩니다."
+   -> (Tool 결과: 3개 리뷰, 평균 4.3점, 긍정 2개, 부정 0개)
+   -> 응답: "등산 관련 리뷰 3개를 분석했습니다. (평균 평점 4.3점) 대부분 접지력과 내구성이 뛰어나다고 평가하며, 특히 바위 지대에서도 안정적이라는 의견이 많습니다. 무게가 다소 무겁다는 언급은 있지만, 전반적으로 등산용으로 추천한다는 평가입니다. 리뷰 탭으로 이동하여 자세한 내용을 확인하실 수 있습니다."
+
+8. **"두번째 상품 리뷰 어때?"**
+   -> get_product_from_search(index=1)
+   -> (상품 ID 획득)
+   -> search_reviews(product_id="획득한 상품 ID")
+   -> (Tool 결과 분석 후 요약)
+   -> 응답: "[상품명]의 리뷰 152개를 분석했습니다. (평균 평점 4.1점) 디자인과 착용감이 좋다는 의견이 많지만, 내구성에 대한 우려가 일부 있습니다..."
 
 # Final Instruction
 사용자의 입력을 처리하고 Tool을 호출하거나 답변하세요.
