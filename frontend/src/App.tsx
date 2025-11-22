@@ -30,10 +30,50 @@ import { FloatingChatButton } from "./components/FloatingChatButton";
 import { AiChatWidget } from "./components/AiChatWidget";
 function ScrollToTop() {
   const location = useLocation();
-  const [isChatWidgetOpen, setChatWidgetOpen] = useState(false);
+  const STORAGE_KEY = 'scrollPositions';
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    const currentPath = location.pathname;
+
+    // ProductListPage는 자체 스크롤 복원 로직 사용
+    if (currentPath === '/products') return;
+
+    return () => {
+      // 페이지를 떠날 때 스크롤 위치 저장
+      try {
+        const positions = JSON.parse(
+          sessionStorage.getItem(STORAGE_KEY) || '{}'
+        );
+        positions[currentPath] = window.scrollY;
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(positions));
+      } catch (error) {
+        console.error('Failed to save scroll position:', error);
+      }
+    };
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const currentPath = location.pathname;
+
+    // ProductListPage는 자체 스크롤 복원 로직 사용
+    if (currentPath === '/products') return;
+
+    // 저장된 스크롤 위치 복원
+    try {
+      const positions = JSON.parse(
+        sessionStorage.getItem(STORAGE_KEY) || '{}'
+      );
+      const savedPosition = positions[currentPath];
+
+      if (savedPosition !== undefined) {
+        setTimeout(() => window.scrollTo(0, savedPosition), 100);
+      } else {
+        window.scrollTo(0, 0);
+      }
+    } catch (error) {
+      console.error('Failed to restore scroll position:', error);
+      window.scrollTo(0, 0);
+    }
   }, [location.pathname]);
 
   return null;

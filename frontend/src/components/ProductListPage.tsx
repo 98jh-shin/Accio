@@ -49,11 +49,48 @@ export function ProductListPage() {
   const [hasMore, setHasMore] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
 
+  // 스크롤 위치 복원을 위한 상태 (lazy initialization)
+  const [restorationData, setRestorationData] = useState<{
+    scrollY: number;
+    page: number;
+    searchQuery: string;
+    selectedCategory: string;
+    sortBy: string;
+    priceRange: [number, number];
+    selectedBrands: string[];
+  } | null>(() => {
+    // 컴포넌트 초기화 시 sessionStorage 확인
+    const saved = sessionStorage.getItem("productListScrollState");
+    if (!saved) return null;
+
+    try {
+      const state = JSON.parse(saved);
+      sessionStorage.removeItem("productListScrollState");
+
+      // 필터 조건이 동일한지 확인
+      const isSameState =
+        state.searchQuery === searchQuery &&
+        state.selectedCategory === selectedCategory &&
+        state.sortBy === sortBy &&
+        JSON.stringify(state.priceRange) === JSON.stringify(priceRange) &&
+        JSON.stringify(state.selectedBrands) === JSON.stringify(selectedBrands);
+
+      // 조건이 맞으면 복원 데이터 반환, 아니면 null
+      return isSameState && state.page > 0 ? state : null;
+    } catch (error) {
+      console.error("Failed to parse restoration data:", error);
+      sessionStorage.removeItem("productListScrollState");
+      return null;
+    }
+  });
+
   // 비동기 진행 여부와 더 불러올 수 있는지 여부를 ref로도 보관해 중복 요청을 방지.
   const isLoadingRef = useRef(false);
   const hasMoreRef = useRef(true);
   // 무한 스크롤을 트리거할 sentinel 요소 참조.
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  // 초기 로드 여부를 추적하여 중복 로드 방지
+  const initialLoadRef = useRef(true);
 
   // 상품 목록을 페이지 단위로 불러오는 공용 함수.
   const loadProducts = useCallback(
@@ -142,10 +179,42 @@ export function ProductListPage() {
     [priceRange, searchQuery, selectedBrands, selectedCategory, sortBy]
   );
 
-  // 필터나 정렬이 바뀔 때마다 첫 페이지부터 다시 불러온다.
+  // 복원 모드: 필요한 페이지까지 순차 로드 후 스크롤 복원
   useEffect(() => {
-    loadProducts(1, { reset: true });
-  }, [loadProducts]);
+    if (!restorationData) return;
+
+    const restoreScrollPosition = async () => {
+      // 초기 로드 플래그를 false로 설정하여 일반 로드 방지
+      initialLoadRef.current = false;
+
+      try {
+        // 1페이지부터 목표 페이지까지 순차 로드
+        for (let i = 1; i <= restorationData.page; i++) {
+          await loadProducts(i, { reset: i === 1 });
+        }
+
+        // 모든 페이지 로드 완료 후 스크롤 위치 복원
+        setTimeout(() => {
+          window.scrollTo(0, restorationData.scrollY);
+          setRestorationData(null); // 복원 완료
+        }, 100);
+      } catch (error) {
+        console.error("Failed to restore scroll position:", error);
+        setRestorationData(null);
+      }
+    };
+
+    restoreScrollPosition();
+  }, [restorationData, loadProducts]);
+
+  // 필터나 정렬이 바뀔 때마다 첫 페이지부터 다시 불러온다
+  useEffect(() => {
+    // 초기 마운트 시에만 실행 (복원 모드가 아닐 때)
+    if (initialLoadRef.current && !restorationData) {
+      loadProducts(1, { reset: true });
+      initialLoadRef.current = false; // 이후 실행 방지
+    }
+  }, [loadProducts, restorationData]);
 
   // 스크롤 하단에 도달하면 다음 페이지를 자동으로 요청한다.
   useEffect(() => {
@@ -240,6 +309,19 @@ export function ProductListPage() {
   };
 
   const handleProductClick = (productId: string) => {
+    // 스크롤 위치와 현재 상태를 저장하여 뒤로가기 시 복원
+    sessionStorage.setItem(
+      "productListScrollState",
+      JSON.stringify({
+        scrollY: window.scrollY,
+        page,
+        searchQuery,
+        selectedCategory,
+        sortBy,
+        priceRange,
+        selectedBrands,
+      })
+    );
     navigate(`/product/${productId}`);
   };
 
