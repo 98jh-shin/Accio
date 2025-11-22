@@ -74,7 +74,8 @@ const normalizerProdectDtail = (raw: unknown): Product => {
   const reviews: Review[] = Array.isArray(candidate.reviews)
     ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
       candidate.reviews.map((r: any, idx: number) => ({
-        id: String(r.id ?? r._id ?? `temp-review-${idx}`),
+        id: String(r.id ?? r.reviewId ?? r._id ?? `temp-review-${idx}`),
+        reviewId: String(r.reviewId ?? r.id ?? r._id ?? `temp-review-${idx}`),
         productId: String(r.productId ?? ""),
         userId: String(r.userId ?? ""),
         userName: String(r.userName ?? ""),
@@ -87,10 +88,13 @@ const normalizerProdectDtail = (raw: unknown): Product => {
           ? r.images.map((img: unknown) => String(img))
           : [],
         date: String(r.date ?? r.createdAt ?? ""),
+        createdAt: String(r.createdAt ?? r.date ?? ""),
+        updatedAt: String(r.updatedAt ?? r.createdAt ?? r.date ?? ""),
         helpful:
           typeof r.helpful === "number"
             ? r.helpful
             : parseInt(String(r.helpful)) || 0,
+        status: r.status ?? "active",
       }))
     : [];
   // 리뷰 배열 처리
@@ -207,7 +211,7 @@ export function ProductDetailPage() {
 
   // 리뷰 정렬 (하이라이트 우선 + 사용자 선택 옵션)
   const sortedReviews = useMemo(() => {
-    if (!product?.reviews) return [];
+    if (!reviewsData || reviewsData.length === 0) return [];
 
     // 하이라이트 리뷰 ID Set (URL 파라미터 + state 모두 고려)
     const highlightSet = new Set([
@@ -216,14 +220,14 @@ export function ProductDetailPage() {
     ]);
 
     console.log("[ProductDetail] 📊 정렬 시작:", {
-      totalReviews: product.reviews.length,
+      totalReviews: reviewsData.length,
       highlightSet: Array.from(highlightSet),
       sortOption: reviewSortOption
     });
 
     // 하이라이트 리뷰와 일반 리뷰 분리
-    const highlighted = product.reviews.filter((r) => highlightSet.has(r.id));
-    const normal = product.reviews.filter((r) => !highlightSet.has(r.id));
+    const highlighted = reviewsData.filter((r) => highlightSet.has(r.id));
+    const normal = reviewsData.filter((r) => !highlightSet.has(r.id));
 
     console.log("[ProductDetail] 📊 리뷰 분리:", {
       highlighted: highlighted.length,
@@ -270,7 +274,7 @@ export function ProductDetailPage() {
     });
 
     return result;
-  }, [product?.reviews, highlightedReviews, highlightReviewIds, reviewSortOption]);
+  }, [reviewsData, highlightedReviews, highlightReviewIds, reviewSortOption]);
 
   // URL 파라미터에서 리뷰 하이라이트 정보 초기화
   useEffect(() => {
@@ -357,6 +361,45 @@ export function ProductDetailPage() {
     setSelectedColor(product.colors?.[0] ?? DEFAULT_COLOR);
     setSelectedSize(product.sizes?.[0] ?? DEFAULT_SIZE);
   }, [product]);
+
+  // 리뷰 데이터 로드
+  useEffect(() => {
+    if (!productId) {
+      return;
+    }
+
+    const loadReviews = async () => {
+      try {
+        const response = await getProductReviews(productId);
+        // API 응답을 정규화
+        const normalizedReviews = response.reviews.map((r: any) => ({
+          id: String(r.reviewId ?? r.id ?? ""),
+          reviewId: String(r.reviewId ?? r.id ?? ""),
+          productId: String(r.productId ?? ""),
+          userId: String(r.userId ?? ""),
+          userName: String(r.userName ?? ""),
+          rating: typeof r.rating === "number" ? r.rating : 0,
+          content: String(r.content ?? ""),
+          images: Array.isArray(r.images) ? r.images : [],
+          date: String(r.createdAt ?? ""),
+          createdAt: String(r.createdAt ?? ""),
+          updatedAt: String(r.updatedAt ?? ""),
+          helpful: typeof r.helpful === "number" ? r.helpful : 0,
+          isHelpful: r.isHelpful,
+          status: r.status ?? "active",
+        }));
+        setReviewsData(normalizedReviews);
+      } catch (err) {
+        console.error("리뷰 로드 실패:", err);
+        // 실패 시 기존 product.reviews 사용 (fallback)
+        if (product?.reviews) {
+          setReviewsData(product.reviews);
+        }
+      }
+    };
+
+    void loadReviews();
+  }, [productId, product?.reviews]);
 
   useEffect(() => {
     if (!product?.id || !currentUser) {
@@ -483,15 +526,12 @@ export function ProductDetailPage() {
       const result = await toggleHelpful(reviewId);
 
       // 리뷰 목록 업데이트
-      if (product) {
-        const updatedReviews = product.reviews.map((r) =>
-          r.id === reviewId || r.reviewId === reviewId
-            ? { ...r, helpful: result.helpful, isHelpful: result.isHelpful }
-            : r
-        );
-
-        setProduct({ ...product, reviews: updatedReviews });
-      }
+      const updatedReviews = reviewsData.map((r) =>
+        r.id === reviewId || r.reviewId === reviewId
+          ? { ...r, helpful: result.helpful, isHelpful: result.isHelpful }
+          : r
+      );
+      setReviewsData(updatedReviews);
 
       toast.success(result.isHelpful ? "도움이 되었다고 표시했습니다!" : "도움됨을 취소했습니다.");
     } catch (err: any) {
@@ -507,15 +547,19 @@ export function ProductDetailPage() {
       setEditingReviewId(null);
 
       // 리뷰 목록 새로고침
-      if (product && productId) {
+      if (productId) {
         const updatedReviews = await getProductReviews(productId);
-        setProduct({
-          ...product,
-          reviews: updatedReviews.reviews,
-          rating: updatedReviews.reviews.length > 0
-            ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.reviews.length
-            : 0,
-        });
+        setReviewsData(updatedReviews.reviews);
+
+        // 상품 평점 업데이트
+        if (product) {
+          setProduct({
+            ...product,
+            rating: updatedReviews.reviews.length > 0
+              ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.reviews.length
+              : 0,
+          });
+        }
       }
     } catch (err: any) {
       throw err;
@@ -533,15 +577,19 @@ export function ProductDetailPage() {
       toast.success("리뷰가 삭제되었습니다.");
 
       // 리뷰 목록 새로고침
-      if (product && productId) {
+      if (productId) {
         const updatedReviews = await getProductReviews(productId);
-        setProduct({
-          ...product,
-          reviews: updatedReviews.reviews,
-          rating: updatedReviews.reviews.length > 0
-            ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.reviews.length
-            : 0,
-        });
+        setReviewsData(updatedReviews.reviews);
+
+        // 상품 평점 업데이트
+        if (product) {
+          setProduct({
+            ...product,
+            rating: updatedReviews.reviews.length > 0
+              ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.reviews.length
+              : 0,
+          });
+        }
       }
     } catch (err: any) {
       toast.error(err.response?.data?.detail || "리뷰 삭제에 실패했습니다.");
@@ -854,7 +902,7 @@ export function ProductDetailPage() {
                 />
               )}
 
-              {product.reviews && product.reviews.length > 0 ? (
+              {reviewsData && reviewsData.length > 0 ? (
                 <>
                   {/* 리뷰 요약 */}
                   <Card className="border-gray-200 p-6">
@@ -876,7 +924,7 @@ export function ProductDetailPage() {
                         ))}
                       </div>
                       <div className="mt-1 text-sm text-gray-500">
-                        {product.reviews.length}개의 리뷰
+                        {reviewsData.length}개의 리뷰
                       </div>
                     </div>
                   </div>
@@ -915,7 +963,7 @@ export function ProductDetailPage() {
                       highlightedReviews.has(review.id) ||
                       highlightReviewIds.includes(review.id);
                     const isEditing = editingReviewId === (review.id || review.reviewId);
-                    const isMyReview = currentUser && review.userId === currentUser.user_id;
+                    const isMyReview = currentUser && review.userId === currentUser.id;
 
                     // 수정 모드일 때는 ReviewEditForm 표시
                     if (isEditing) {

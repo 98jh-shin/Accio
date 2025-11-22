@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
 from typing import Optional, List
@@ -9,7 +9,7 @@ import logging
 
 from .database import get_db
 from .models import PRODUCTS_COL, REVIEWS_COL
-from .security import decode_token
+from .user_router import get_current_user
 
 logger = logging.getLogger(__name__)
 
@@ -61,18 +61,6 @@ class HelpfulResponse(BaseModel):
 
 
 # ==================== Helper Functions ====================
-
-async def get_current_user(request: Request):
-    """쿠키에서 현재 사용자 정보 추출"""
-    token = request.cookies.get("access_token")
-    if not token:
-        raise HTTPException(status_code=401, detail="로그인이 필요합니다")
-
-    payload = decode_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="유효하지 않은 토큰입니다")
-
-    return payload
 
 
 async def get_product(db: AsyncIOMotorDatabase, product_id: str):
@@ -142,7 +130,7 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
 async def create_review(
     product_id: str,
     review_data: ReviewCreate,
-    request: Request,
+    current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
     """
@@ -151,10 +139,9 @@ async def create_review(
     - 로그인 필수
     - 한 사용자당 상품당 하나의 리뷰만 작성 가능
     """
-    # 1. 사용자 인증
-    user = await get_current_user(request)
-    user_id = user.get("user_id")
-    user_name = user.get("name", "익명")
+    # 1. 사용자 정보 추출
+    user_id = current_user.get("_id")
+    user_name = current_user.get("name", "익명")
 
     # 2. 상품 존재 여부 확인
     product = await get_product(db, product_id)
@@ -249,7 +236,7 @@ async def get_product_reviews(
 async def update_review(
     review_id: str,
     review_data: ReviewUpdate,
-    request: Request,
+    current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
     """
@@ -258,9 +245,8 @@ async def update_review(
     - 로그인 필수
     - 본인이 작성한 리뷰만 수정 가능
     """
-    # 1. 사용자 인증
-    user = await get_current_user(request)
-    user_id = user.get("user_id")
+    # 1. 사용자 정보 추출
+    user_id = current_user.get("_id")
 
     # 2. 리뷰 존재 여부 확인
     review = await db[REVIEWS_COL].find_one({"reviewId": review_id})
@@ -307,7 +293,7 @@ async def update_review(
 @router.delete("/reviews/{review_id}")
 async def delete_review(
     review_id: str,
-    request: Request,
+    current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
     """
@@ -316,9 +302,8 @@ async def delete_review(
     - 로그인 필수
     - 본인이 작성한 리뷰만 삭제 가능
     """
-    # 1. 사용자 인증
-    user = await get_current_user(request)
-    user_id = user.get("user_id")
+    # 1. 사용자 정보 추출
+    user_id = current_user.get("_id")
 
     # 2. 리뷰 존재 여부 확인
     review = await db[REVIEWS_COL].find_one({"reviewId": review_id})
@@ -349,7 +334,7 @@ async def delete_review(
 @router.post("/reviews/{review_id}/helpful", response_model=HelpfulResponse)
 async def toggle_helpful(
     review_id: str,
-    request: Request,
+    current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
     """
@@ -359,9 +344,8 @@ async def toggle_helpful(
     - 토글 방식: 클릭 → +1, 재클릭 → -1
     - helpfulUsers 배열로 중복 방지
     """
-    # 1. 사용자 인증
-    user = await get_current_user(request)
-    user_id = user.get("user_id")
+    # 1. 사용자 정보 추출
+    user_id = current_user.get("_id")
 
     # 2. 리뷰 존재 여부 확인
     review = await db[REVIEWS_COL].find_one({"reviewId": review_id})
@@ -411,7 +395,7 @@ async def toggle_helpful(
 async def get_my_reviews(
     limit: int = Query(20, ge=1, le=100, description="페이지당 개수"),
     offset: int = Query(0, ge=0, description="시작 위치"),
-    request: Request = None,
+    current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_db)
 ):
     """
@@ -420,9 +404,8 @@ async def get_my_reviews(
     - 로그인 필수
     - 최신순 정렬
     """
-    # 1. 사용자 인증
-    user = await get_current_user(request)
-    user_id = user.get("user_id")
+    # 1. 사용자 정보 추출
+    user_id = current_user.get("_id")
 
     # 2. 사용자 리뷰 조회 (활성 리뷰만)
     total = await db[REVIEWS_COL].count_documents({
