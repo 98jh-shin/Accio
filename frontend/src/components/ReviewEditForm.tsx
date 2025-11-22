@@ -167,7 +167,7 @@ export function ReviewEditForm({ review, onSubmit, onCancel }: ReviewEditFormPro
               {images.map((imageUrl, index) => (
                 <div key={index} className="relative w-20 h-20 rounded-lg border border-gray-200 overflow-hidden bg-gray-50 group">
                   <img
-                    src={`${import.meta.env.VITE_API_URL || "http://localhost:8000"}${imageUrl}`}
+                    src={imageUrl}
                     alt={`리뷰 이미지 ${index + 1}`}
                     className="w-full h-full object-cover"
                   />
