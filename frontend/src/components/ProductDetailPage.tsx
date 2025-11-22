@@ -21,7 +21,8 @@ import { Card } from "./ui/card";
 import { Separator } from "./ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { ReviewForm } from "./ReviewForm";
-import { createReview, getProductReviews, toggleHelpful } from "../api/reviews";
+import { ReviewEditForm } from "./ReviewEditForm";
+import { createReview, getProductReviews, toggleHelpful, updateReview, deleteReview } from "../api/reviews";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
 
@@ -174,6 +175,7 @@ export function ProductDetailPage() {
   // 리뷰 관련 state
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewsData, setReviewsData] = useState<Review[]>([]);
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
 
   // URL 파라미터에서 탭 및 리뷰 하이라이트 정보 읽기
   const defaultTab = searchParams.get("tab") || "description";
@@ -494,6 +496,55 @@ export function ProductDetailPage() {
       toast.success(result.isHelpful ? "도움이 되었다고 표시했습니다!" : "도움됨을 취소했습니다.");
     } catch (err: any) {
       toast.error(err.response?.data?.detail || "오류가 발생했습니다.");
+    }
+  };
+
+  // 리뷰 수정 핸들러
+  const handleReviewUpdate = async (reviewId: string, data: any) => {
+    try {
+      await updateReview(reviewId, data);
+      toast.success("리뷰가 수정되었습니다!");
+      setEditingReviewId(null);
+
+      // 리뷰 목록 새로고침
+      if (product && productId) {
+        const updatedReviews = await getProductReviews(productId);
+        setProduct({
+          ...product,
+          reviews: updatedReviews.reviews,
+          rating: updatedReviews.reviews.length > 0
+            ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.reviews.length
+            : 0,
+        });
+      }
+    } catch (err: any) {
+      throw err;
+    }
+  };
+
+  // 리뷰 삭제 핸들러
+  const handleReviewDelete = async (reviewId: string) => {
+    if (!confirm("정말로 이 리뷰를 삭제하시겠습니까?")) {
+      return;
+    }
+
+    try {
+      await deleteReview(reviewId);
+      toast.success("리뷰가 삭제되었습니다.");
+
+      // 리뷰 목록 새로고침
+      if (product && productId) {
+        const updatedReviews = await getProductReviews(productId);
+        setProduct({
+          ...product,
+          reviews: updatedReviews.reviews,
+          rating: updatedReviews.reviews.length > 0
+            ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.reviews.length
+            : 0,
+        });
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || "리뷰 삭제에 실패했습니다.");
     }
   };
 
@@ -863,6 +914,21 @@ export function ProductDetailPage() {
                     const isHighlighted =
                       highlightedReviews.has(review.id) ||
                       highlightReviewIds.includes(review.id);
+                    const isEditing = editingReviewId === (review.id || review.reviewId);
+                    const isMyReview = currentUser && review.userId === currentUser.user_id;
+
+                    // 수정 모드일 때는 ReviewEditForm 표시
+                    if (isEditing) {
+                      return (
+                        <ReviewEditForm
+                          key={review.id || `review-${idx}`}
+                          review={review}
+                          onSubmit={(data) => handleReviewUpdate(review.id || review.reviewId, data)}
+                          onCancel={() => setEditingReviewId(null)}
+                        />
+                      );
+                    }
+
                     return (
                       <Card
                         key={review.id || `review-${idx}`}
@@ -912,6 +978,28 @@ export function ProductDetailPage() {
                                 </div>
                               </div>
                             </div>
+
+                            {/* 수정/삭제 버튼 (본인 리뷰만) */}
+                            {isMyReview && (
+                              <div className="flex gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setEditingReviewId(review.id || review.reviewId)}
+                                  className="text-xs"
+                                >
+                                  수정
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleReviewDelete(review.id || review.reviewId)}
+                                  className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                                >
+                                  삭제
+                                </Button>
+                              </div>
+                            )}
                           </div>
 
                           {/* 리뷰 내용 - 키워드 하이라이트 */}
