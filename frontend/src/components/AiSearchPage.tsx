@@ -186,7 +186,7 @@ export function AISearchPage({
   const multiRecommendationSlides: Array<
     { query: string; product: Product }[]
   > = (() => {
-    const groupSize = 3;
+    const groupSize = 6;
     const slides: Array<{ query: string; product: Product }[]> = [];
     for (let i = 0; i < multiRepresentativeProducts.length; i += groupSize) {
       slides.push(multiRepresentativeProducts.slice(i, i + groupSize));

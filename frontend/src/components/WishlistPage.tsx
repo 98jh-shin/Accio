@@ -14,7 +14,7 @@ const API_URL = (import.meta.env.VITE_API_URL as string) || "";
 
 export function WishlistPage() {
   const navigate = useNavigate();
-  const { addToCart } = useAppState();
+  const { addToCart, refreshWishlist } = useAppState();
   const [items, setItems] = useState<WishlistItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedItems, setSelectedItems] = useState<number[]>([]);
@@ -46,6 +46,7 @@ export function WishlistPage() {
 
       const data = await res.json();
       setItems(data.items || []);
+      await refreshWishlist();
     } catch (error: any) {
       toast.error(error.message || "찜 목록을 불러올 수 없습니다.");
     } finally {
@@ -63,6 +64,7 @@ export function WishlistPage() {
       if (!res.ok) throw new Error("찜 제거 실패");
 
       setItems((prev) => prev.filter((item) => item.product.id !== productId));
+      await refreshWishlist();
       toast.success("찜 목록에서 제거되었습니다.");
     } catch (error: any) {
       toast.error(error.message || "오류가 발생했습니다.");
@@ -105,6 +107,7 @@ export function WishlistPage() {
         prev.filter((_, index) => !selectedItems.includes(index))
       );
       setSelectedItems([]);
+      await refreshWishlist();
       toast.success("선택한 항목이 제거되었습니다.");
     } catch {
       toast.error("일부 항목 제거에 실패했습니다.");
