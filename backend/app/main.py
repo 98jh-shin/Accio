@@ -2,7 +2,6 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from sse_starlette.sse import EventSourceResponse
 from .database import get_db
 from .auth_router import router as auth_router, COOKIE_ACCESS
@@ -121,9 +120,6 @@ app.include_router(claim_router, prefix="/api")
 app.include_router(seller_claim_router, prefix="/api")
 app.include_router(chat_history_router, prefix="/api")
 app.include_router(review_router, prefix="/api")
-
-# 정적 파일 서빙 (리뷰 이미지)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 @app.get("/health")
 async def health_check():

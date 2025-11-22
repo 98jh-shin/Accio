@@ -14,12 +14,11 @@ import io
 from .database import get_db
 from .models import PRODUCTS_COL, REVIEWS_COL
 from .user_router import get_current_user
+from .s3_client import s3_client
 
 logger = logging.getLogger(__name__)
 
 # 업로드 설정
-UPLOAD_DIR = Path("uploads/reviews")
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5MB
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_DIMENSION = 2000  # 최대 가로/세로 픽셀
@@ -194,17 +193,19 @@ async def upload_review_image(
             image = image.resize(new_size, Image.Resampling.LANCZOS)
             logger.info(f"[Upload] 이미지 리사이징: {width}x{height} -> {new_size[0]}x{new_size[1]}")
 
-        # 5. 고유 파일명 생성
-        unique_filename = f"{uuid.uuid4()}{file_ext}"
-        file_path = UPLOAD_DIR / unique_filename
+        # 5. 이미지를 BytesIO로 변환 (JPEG 최적화)
+        output = io.BytesIO()
+        image.save(output, format="JPEG", quality=85, optimize=True)
+        output.seek(0)
 
-        # 6. 이미지 저장 (JPEG 최적화)
-        image.save(file_path, format="JPEG", quality=85, optimize=True)
+        # 6. S3에 업로드
+        user_id = current_user.get("_id", "anonymous")
+        unique_filename = f"{uuid.uuid4()}.jpg"  # 항상 .jpg로 저장
+        s3_key = f"reviews/{user_id}/{unique_filename}"
 
-        # 7. URL 생성 (상대 경로)
-        image_url = f"/uploads/reviews/{unique_filename}"
+        image_url = s3_client.upload_file(output, s3_key, content_type="image/jpeg")
 
-        logger.info(f"[Upload] 리뷰 이미지 업로드 완료: {image_url}, size={len(contents)}")
+        logger.info(f"[Upload] 리뷰 이미지 S3 업로드 완료: {image_url}, size={len(contents)}")
 
         return {
             "success": True,
