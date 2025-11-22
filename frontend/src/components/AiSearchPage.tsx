@@ -670,16 +670,16 @@ export function AISearchPage({
 
           if (reviewIds && Array.isArray(reviewIds) && reviewIds.length > 0) {
             params.set("reviewIds", reviewIds.join(","));
-            console.log("[VIEW_REVIEWS] ✅ reviewIds 설정:", reviewIds);
+            console.log("[VIEW_REVIEWS] 🎯 특정 리뷰 하이라이트:", reviewIds.length + "개");
           } else {
-            console.warn("[VIEW_REVIEWS] ⚠️ reviewIds가 비어있거나 배열이 아님:", reviewIds);
+            console.log("[VIEW_REVIEWS] 📋 전체 리뷰 표시 (특정 리뷰 하이라이트 없음)");
           }
 
           if (keywords) {
             params.set("keywords", keywords);
-            console.log("[VIEW_REVIEWS] ✅ keywords 설정:", keywords);
+            console.log("[VIEW_REVIEWS] 🔍 키워드 필터:", keywords);
           } else {
-            console.warn("[VIEW_REVIEWS] ⚠️ keywords가 비어있음");
+            console.log("[VIEW_REVIEWS] 📖 키워드 필터 없음 (전체 리뷰 표시)");
           }
 
           const finalUrl = `/product/${product_id}?${params.toString()}`;
@@ -1194,6 +1194,11 @@ export function AISearchPage({
 
   // 상태 복원 (새로고침/뒤로가기 재진입 시 자동, 새 검색 진입 시 스킵)
   useEffect(() => {
+    // currentUser가 로드되지 않았으면 대기 (로그인 체크 완료 후 실행)
+    if (currentUser === undefined) {
+      return;
+    }
+
     if (incomingQuery) {
       // 다른 페이지에서 AI 검색 요청을 갖고 진입한 경우: 자동 복원 스킵
       setIsRestoringState(false);
@@ -1205,8 +1210,9 @@ export function AISearchPage({
       return;
     }
     // 새로고침/뒤로가기 등 state가 없을 때만 자동 복원
+    // currentUser가 null이면 guest, 객체면 로그인 사용자
     restoreLatest(true);
-  }, [incomingQuery, restoreLatest]);
+  }, [incomingQuery, restoreLatest, currentUser]);
 
   // 채팅 영역 상단 스크롤 시 이전 대화 자동 로드
   useEffect(() => {

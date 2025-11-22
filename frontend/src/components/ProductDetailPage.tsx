@@ -530,7 +530,7 @@ export function ProductDetailPage() {
       );
       setReviewsData(updatedReviews);
 
-      toast.success(result.isHelpful ? "도움이 되었다고 표시했습니다!" : "도움됨을 취소했습니다.");
+      toast.success(result.isHelpful ? "도움이 되었다고 표시했습니다!" : "도움 표시를 취소했습니다.");
     } catch (err: any) {
       toast.error(err.response?.data?.detail || "오류가 발생했습니다.");
     }
@@ -1092,11 +1092,21 @@ export function ProductDetailPage() {
                               variant="outline"
                               size="sm"
                               onClick={() => handleHelpfulToggle(review.id || review.reviewId)}
-                              className={`text-xs ${
-                                review.isHelpful ? "bg-blue-50 border-blue-300" : ""
+                              className={`text-xs flex items-center gap-1.5 ${
+                                review.isHelpful
+                                  ? "bg-red-50 border-red-300 text-red-600"
+                                  : "text-gray-600 hover:text-red-500 hover:border-red-300"
                               }`}
                             >
-                              👍 도움됨 {review.helpful > 0 && `(${review.helpful})`}
+                              <Heart
+                                className={`w-3.5 h-3.5 transition-all ${
+                                  review.isHelpful ? "fill-red-500" : ""
+                                }`}
+                              />
+                              도움돼요
+                              {review.helpful > 0 && (
+                                <span className="font-medium">{review.helpful}</span>
+                              )}
                             </Button>
                           </div>
                         </div>
