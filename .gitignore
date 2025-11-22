@@ -45,3 +45,7 @@ frontend/.env
 
 # 로컬 데이터 배치 파일
 backend/data_batches/
+data_batches/
+
+# 배포용 프론트 빌드 파일
+/frontend/build/.claude/
