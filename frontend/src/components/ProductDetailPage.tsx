@@ -20,6 +20,8 @@ import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Separator } from "./ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
+import { ReviewForm } from "./ReviewForm";
+import { createReview, getProductReviews, toggleHelpful } from "../api/reviews";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
 
@@ -168,6 +170,10 @@ export function ProductDetailPage() {
   const [selectedSize, setSelectedSize] = useState(DEFAULT_SIZE);
   const [activeImage, setActiveImage] = useState(0);
   const [wishlistLoading, setWishlistLoading] = useState(false);
+
+  // 리뷰 관련 state
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [reviewsData, setReviewsData] = useState<Review[]>([]);
 
   // URL 파라미터에서 탭 및 리뷰 하이라이트 정보 읽기
   const defaultTab = searchParams.get("tab") || "description";
@@ -433,6 +439,62 @@ export function ProductDetailPage() {
 
     handleAddToCart();
     navigate("/cart");
+  };
+
+  // 리뷰 작성 핸들러
+  const handleReviewSubmit = async (data: any) => {
+    if (!productId) return;
+
+    try {
+      const newReview = await createReview(productId, data);
+      toast.success("리뷰가 작성되었습니다!");
+      setShowReviewForm(false);
+
+      // 리뷰 목록 새로고침
+      if (product) {
+        const updatedReviews = await getProductReviews(productId);
+        setReviewsData(updatedReviews.reviews);
+
+        // 상품 정보도 업데이트 (평균 평점)
+        setProduct({
+          ...product,
+          reviews: updatedReviews.reviews,
+          rating: updatedReviews.reviews.length > 0
+            ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.reviews.length
+            : 0,
+        });
+      }
+    } catch (err: any) {
+      // 에러는 ReviewForm에서 처리
+      throw err;
+    }
+  };
+
+  // 도움됨 토글 핸들러
+  const handleHelpfulToggle = async (reviewId: string) => {
+    if (!currentUser) {
+      toast.error("로그인 후 이용하실 수 있습니다.");
+      return;
+    }
+
+    try {
+      const result = await toggleHelpful(reviewId);
+
+      // 리뷰 목록 업데이트
+      if (product) {
+        const updatedReviews = product.reviews.map((r) =>
+          r.id === reviewId || r.reviewId === reviewId
+            ? { ...r, helpful: result.helpful, isHelpful: result.isHelpful }
+            : r
+        );
+
+        setProduct({ ...product, reviews: updatedReviews });
+      }
+
+      toast.success(result.isHelpful ? "도움이 되었다고 표시했습니다!" : "도움됨을 취소했습니다.");
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || "오류가 발생했습니다.");
+    }
   };
 
   let content: JSX.Element;
@@ -719,10 +781,32 @@ export function ProductDetailPage() {
             )}
           </TabsContent>
           <TabsContent value="reviews" className="mt-6">
-            {product.reviews && product.reviews.length > 0 ? (
-              <div className="space-y-6">
-                {/* 리뷰 요약 */}
-                <Card className="border-gray-200 p-6">
+            <div className="space-y-6">
+              {/* 리뷰 작성 버튼 */}
+              {currentUser && !showReviewForm && (
+                <div className="flex justify-end">
+                  <Button
+                    onClick={() => setShowReviewForm(true)}
+                    className="bg-gray-900 text-white hover:bg-gray-800"
+                  >
+                    리뷰 작성
+                  </Button>
+                </div>
+              )}
+
+              {/* 리뷰 작성 폼 */}
+              {showReviewForm && productId && (
+                <ReviewForm
+                  productId={productId}
+                  onSubmit={handleReviewSubmit}
+                  onCancel={() => setShowReviewForm(false)}
+                />
+              )}
+
+              {product.reviews && product.reviews.length > 0 ? (
+                <>
+                  {/* 리뷰 요약 */}
+                  <Card className="border-gray-200 p-6">
                   <div className="flex items-center gap-4">
                     <div className="text-center">
                       <div className="text-4xl font-bold text-gray-900">
@@ -869,24 +953,31 @@ export function ProductDetailPage() {
                             </div>
                           )}
 
-                          {/* 도움이 됨 */}
-                          {review.helpful > 0 && (
-                            <div className="text-xs text-gray-500">
-                              {review.helpful}명이 이 리뷰가 도움이 되었다고
-                              했습니다.
-                            </div>
-                          )}
+                          {/* 도움이 됨 버튼 */}
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleHelpfulToggle(review.id || review.reviewId)}
+                              className={`text-xs ${
+                                review.isHelpful ? "bg-blue-50 border-blue-300" : ""
+                              }`}
+                            >
+                              👍 도움됨 {review.helpful > 0 && `(${review.helpful})`}
+                            </Button>
+                          </div>
                         </div>
                       </Card>
                     );
                   })}
                 </div>
-              </div>
-            ) : (
-              <Card className="border-gray-200 p-6 text-sm text-gray-600">
-                아직 작성된 리뷰가 없습니다. 첫 번째 리뷰를 작성해 주세요!
-              </Card>
-            )}
+                </>
+              ) : (
+                <Card className="border-gray-200 p-6 text-sm text-gray-600">
+                  아직 작성된 리뷰가 없습니다. 첫 번째 리뷰를 작성해 주세요!
+                </Card>
+              )}
+            </div>
           </TabsContent>
           <TabsContent value="shipping" className="mt-6 text-sm text-gray-600">
             <Card className="space-y-3 border-gray-200 p-6">
