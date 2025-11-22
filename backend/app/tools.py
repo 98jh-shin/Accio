@@ -477,6 +477,24 @@ SHOPPING_TOOLS = [
                 }
             }
         }
+    },
+    {
+        "toolSpec": {
+            "name": "get_product_from_search",
+            "description": "최근 검색 결과에서 특정 순서의 상품 정보를 가져옵니다. '첫번째 상품', '두번째 상품' 등으로 참조할 때 사용하세요.",
+            "inputSchema": {
+                "json": {
+                    "type": "object",
+                    "properties": {
+                        "index": {
+                            "type": "number",
+                            "description": "가져올 상품의 순서 (0부터 시작, 예: 첫번째=0, 두번째=1)"
+                        }
+                    },
+                    "required": ["index"]
+                }
+            }
+        }
     }
 ]
 
@@ -533,6 +551,74 @@ class BedrockEmbeddingService:
 
 # 전역 임베딩 서비스 인스턴스
 embedding_service = BedrockEmbeddingService()
+
+
+# ============================================
+# 리뷰 키워드 동의어 사전
+# ============================================
+
+REVIEW_KEYWORD_SYNONYMS = {
+    # 품질 관련
+    "품질": ["품질", "퀄리티", "마감", "완성도", "제작", "만듦새"],
+    "마감": ["마감", "품질", "완성도", "퀄리티", "제작"],
+    "완성도": ["완성도", "품질", "마감", "퀄리티"],
+
+    # 편안함 관련
+    "편안": ["편안", "편함", "편해", "쾌적", "안락", "편의"],
+    "편함": ["편함", "편안", "편해", "쾌적"],
+    "착용감": ["착용감", "편안", "핏", "맞음", "피팅"],
+
+    # 내구성 관련
+    "내구성": ["내구성", "튼튼", "오래", "수명", "견고", "단단"],
+    "튼튼": ["튼튼", "내구성", "견고", "단단", "강도"],
+
+    # 디자인 관련
+    "디자인": ["디자인", "스타일", "외관", "모양", "생김새", "룩"],
+    "스타일": ["스타일", "디자인", "외관", "룩"],
+    "예쁨": ["예쁨", "예쁜", "이쁨", "이쁜", "디자인", "외관"],
+
+    # 가성비 관련
+    "가성비": ["가성비", "가격", "저렴", "합리적", "가치", "값"],
+    "저렴": ["저렴", "싼", "가성비", "가격"],
+
+    # 사이즈 관련
+    "사이즈": ["사이즈", "크기", "치수", "핏", "맞음"],
+    "크기": ["크기", "사이즈", "치수"],
+
+    # 색상 관련
+    "색상": ["색상", "색", "컬러", "칼라"],
+    "색": ["색", "색상", "컬러"],
+
+    # 무게 관련
+    "무게": ["무게", "무겁", "가벼", "중량"],
+    "가벼": ["가벼", "가벼움", "가벼운", "무게", "경량"],
+    "무겁": ["무겁", "무거움", "무거운", "무게"],
+
+    # 용도 관련
+    "등산": ["등산", "산", "트레킹", "하이킹", "산행"],
+    "운동": ["운동", "스포츠", "트레이닝", "피트니스"],
+    "일상": ["일상", "평상시", "데일리", "평소"],
+    "출퇴근": ["출퇴근", "통근", "출근", "퇴근"],
+}
+
+
+def expand_keyword_with_synonyms(keyword: str) -> List[str]:
+    """키워드를 동의어로 확장"""
+    if not keyword:
+        return []
+
+    keyword_lower = keyword.lower().strip()
+
+    # 동의어 사전에서 찾기
+    for base_word, synonyms in REVIEW_KEYWORD_SYNONYMS.items():
+        if keyword_lower in base_word or base_word in keyword_lower:
+            return synonyms
+        for syn in synonyms:
+            if keyword_lower in syn or syn in keyword_lower:
+                return synonyms
+
+    # 동의어가 없으면 원래 키워드만 반환
+    return [keyword_lower]
 
 
 # ============================================
@@ -1998,27 +2084,79 @@ class ToolHandlers:
                     "message": "이 상품에는 아직 리뷰가 없습니다."
                 }
 
-            # 키워드 필터링
+            # 키워드 필터링 및 관련성 점수 계산 (동의어 확장 지원)
             if keyword:
-                keyword_lower = keyword.lower()
+                # 동의어 확장
+                expanded_keywords = expand_keyword_with_synonyms(keyword)
+                logger.info(f"[Tool] search_reviews: 키워드 '{keyword}' 확장 -> {expanded_keywords}")
+
                 filtered_reviews = []
                 for r in reviews:
                     content = r.get("content", "").lower()
-                    if keyword_lower in content:
+
+                    # 확장된 키워드 중 하나라도 포함되면 매칭
+                    keyword_count = 0
+                    matched_keywords = []
+                    for kw in expanded_keywords:
+                        kw_lower = kw.lower()
+                        if kw_lower in content:
+                            count = content.count(kw_lower)
+                            keyword_count += count
+                            matched_keywords.append(kw)
+
+                    if keyword_count > 0:
+                        r["_keyword_relevance"] = keyword_count
+                        r["_matched_keywords"] = matched_keywords  # 디버깅용
                         filtered_reviews.append(r)
+
                 reviews = filtered_reviews
+                logger.info(f"[Tool] search_reviews: {len(filtered_reviews)}개 리뷰가 키워드와 매칭됨")
+            else:
+                # 키워드 없으면 관련성 점수 0
+                for r in reviews:
+                    r["_keyword_relevance"] = 0
 
             # 평점 필터링
             if min_rating is not None:
                 reviews = [r for r in reviews if r.get("rating", 0) >= min_rating]
 
-            # 정렬 (도움이 됨 순 > 최신순)
-            reviews.sort(key=lambda x: (x.get("helpful", 0), x.get("date", "")), reverse=True)
+            # 리뷰 품질 점수 계산 (핵심 리뷰 선별)
+            for r in reviews:
+                content_length = len(r.get("content", ""))
+                helpful_count = r.get("helpful", 0)
+                keyword_relevance = r.get("_keyword_relevance", 0)
+
+                # 길이 점수 (50~500자가 적당)
+                if content_length < 50:
+                    length_score = content_length / 50 * 0.5  # 너무 짧으면 감점
+                elif content_length > 500:
+                    length_score = 1.0 - (content_length - 500) / 1000  # 너무 길어도 감점
+                else:
+                    length_score = 1.0
+
+                # 종합 품질 점수
+                quality_score = (
+                    helpful_count * 10 +  # 도움됨 점수가 가장 중요
+                    keyword_relevance * 5 +  # 키워드 관련성
+                    length_score * 2  # 적당한 길이
+                )
+                r["_quality_score"] = quality_score
+
+            # 품질 점수순으로 정렬
+            reviews.sort(key=lambda x: x.get("_quality_score", 0), reverse=True)
 
             # 제한
             limited_reviews = reviews[:limit]
 
-            # 포맷팅
+            # 통계 계산
+            total_reviews = len(product.get("reviews", []))
+            avg_rating = sum(r.get("rating", 0) for r in limited_reviews) / len(limited_reviews) if limited_reviews else 0
+
+            # 긍정/부정 분류 (간단한 휴리스틱)
+            positive_reviews = [r for r in limited_reviews if r.get("rating", 0) >= 4]
+            negative_reviews = [r for r in limited_reviews if r.get("rating", 0) <= 2]
+
+            # 포맷팅 (내부 점수 필드 제거)
             formatted_reviews = []
             for r in limited_reviews:
                 formatted_reviews.append({
@@ -2031,14 +2169,23 @@ class ToolHandlers:
                     "images": r.get("images", [])
                 })
 
+            # 확장된 키워드 목록 (프론트엔드 하이라이트용)
+            expanded_keywords = expand_keyword_with_synonyms(keyword) if keyword else []
+
             return {
                 "success": True,
                 "product_id": product_id,
                 "product_name": product.get("name", ""),
                 "keyword": keyword,
+                "expanded_keywords": expanded_keywords,  # 동의어 포함
+                "total_reviews": total_reviews,
                 "total_matched": len(reviews),
                 "showing": len(formatted_reviews),
-                "reviews": formatted_reviews
+                "avg_rating": round(avg_rating, 1),
+                "positive_count": len(positive_reviews),
+                "negative_count": len(negative_reviews),
+                "reviews": formatted_reviews,
+                "summary_guide": f"위 {len(formatted_reviews)}개의 리뷰는 품질 점수(도움됨, 키워드 관련성, 길이)를 기준으로 선별된 핵심 리뷰입니다. 리뷰 내용을 분석하여 3-5문장으로 요약해주세요."
             }
 
         except Exception as e:
@@ -2047,6 +2194,65 @@ class ToolHandlers:
                 "error": str(e),
                 "reviews": [],
                 "total_matched": 0
+            }
+
+    async def get_product_from_search(
+        self,
+        index: int
+    ) -> Dict[str, Any]:
+        """최근 검색 결과에서 특정 순서의 상품 정보 가져오기"""
+        try:
+            logger.info(f"[Tool] get_product_from_search: index={index}")
+
+            if not self.redis_client or not self.user_id or not self.conversation_id:
+                return {
+                    "error": "검색 결과를 가져올 수 없습니다. 먼저 상품을 검색해주세요.",
+                    "success": False
+                }
+
+            # Redis에서 최근 검색 결과 조회
+            products = await self.redis_client.get_recent_search_results(
+                self.user_id,
+                self.conversation_id
+            )
+
+            if not products or len(products) == 0:
+                return {
+                    "error": "최근 검색 결과가 없습니다. 먼저 상품을 검색해주세요.",
+                    "success": False
+                }
+
+            # 인덱스 유효성 검사
+            if index < 0 or index >= len(products):
+                return {
+                    "error": f"검색 결과에 {index + 1}번째 상품이 없습니다. (총 {len(products)}개)",
+                    "success": False
+                }
+
+            # 상품 정보 반환
+            product = products[index]
+
+            return {
+                "success": True,
+                "product": {
+                    "id": product.get("id"),
+                    "name": product.get("name"),
+                    "brand": product.get("brand"),
+                    "price": product.get("price"),
+                    "category": product.get("category"),
+                    "rating": product.get("rating"),
+                    "reviewCount": product.get("reviewCount", 0),
+                    "image": product.get("image")
+                },
+                "index": index,
+                "total_results": len(products)
+            }
+
+        except Exception as e:
+            logger.error(f"[Tool] get_product_from_search error: {e}", exc_info=True)
+            return {
+                "error": str(e),
+                "success": False
             }
 
     def get_handlers_dict(self) -> Dict[str, Any]:
@@ -2067,5 +2273,6 @@ class ToolHandlers:
             "semantic_search": self.semantic_search,
             "cancel_order": self.cancel_order,
             "request_return": self.request_return,
-            "search_reviews": self.search_reviews
+            "search_reviews": self.search_reviews,
+            "get_product_from_search": self.get_product_from_search
         }
