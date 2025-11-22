@@ -99,3 +99,23 @@ export async function getMyReviews(params?: {
   );
   return response.data;
 }
+
+/**
+ * 리뷰 이미지 업로드
+ */
+export async function uploadReviewImage(file: File): Promise<{ success: boolean; url: string; filename: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await axios.post<{ success: boolean; url: string; filename: string }>(
+    `${API_BASE_URL}/api/upload/review-image`,
+    formData,
+    {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+      withCredentials: true,
+    }
+  );
+  return response.data;
+}

@@ -98,6 +98,10 @@ export interface Review {
   helpful: number;
   isHelpful?: boolean;     // 현재 사용자가 도움됨 눌렀는지 (클라이언트 상태)
   status: "active" | "deleted";
+  // 상품 정보 (JOIN 결과 - Optional)
+  productName?: string;
+  productImage?: string;
+  productPrice?: number;
 }
 
 export interface ReviewCreateRequest {

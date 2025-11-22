@@ -359,16 +359,45 @@ function ReviewCard({
     return (
       <Card className="border-blue-300 bg-blue-50 p-6">
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* 헤더 */}
           <div className="flex items-start justify-between">
             <h3 className="text-lg font-semibold text-gray-900">리뷰 수정</h3>
-            <button
-              type="button"
-              onClick={() => onViewProduct(review.productId)}
-              className="text-sm text-gray-500 hover:text-gray-700 hover:underline"
-            >
-              상품 보기
-            </button>
           </div>
+
+          {/* 상품 정보 */}
+          <button
+            type="button"
+            onClick={() => onViewProduct(review.productId)}
+            className="flex items-center gap-3 w-full p-3 rounded-lg bg-white border border-gray-200 hover:border-gray-300 transition text-left"
+          >
+            {review.productImage ? (
+              <div className="w-12 h-12 rounded-lg border border-gray-200 overflow-hidden bg-gray-50 flex-shrink-0">
+                <img
+                  src={review.productImage}
+                  alt={review.productName || "상품 이미지"}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    const target = e.target as HTMLImageElement;
+                    target.style.display = "none";
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="w-12 h-12 rounded-lg border border-gray-200 bg-gray-100 flex items-center justify-center flex-shrink-0">
+                <ImageIcon className="h-6 w-6 text-gray-400" />
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <p className="font-medium text-gray-900 line-clamp-1 text-sm">
+                {review.productName || "알 수 없는 상품"}
+              </p>
+              {review.productPrice !== undefined && review.productPrice > 0 && (
+                <p className="text-xs text-gray-600">
+                  {review.productPrice.toLocaleString()}원
+                </p>
+              )}
+            </div>
+          </button>
 
           <Separator />
 
@@ -454,17 +483,46 @@ function ReviewCard({
   return (
     <Card className="border-gray-200 bg-brand-main p-6 hover:shadow-md transition">
       <div className="space-y-4">
-        {/* 상품 정보 영역 - TODO: 상품 정보 JOIN 필요 */}
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <button
-              onClick={() => onViewProduct(review.productId)}
-              className="text-sm text-gray-500 hover:text-gray-700 hover:underline"
-            >
-              상품 ID: {review.productId}
-            </button>
-          </div>
-          <div className="flex gap-2">
+        {/* 상품 정보 영역 */}
+        <div className="flex items-start justify-between gap-4">
+          <button
+            onClick={() => onViewProduct(review.productId)}
+            className="flex items-start gap-3 flex-1 hover:opacity-80 transition text-left"
+          >
+            {/* 상품 이미지 */}
+            {review.productImage ? (
+              <div className="w-16 h-16 rounded-lg border border-gray-200 overflow-hidden bg-gray-50 flex-shrink-0">
+                <img
+                  src={review.productImage}
+                  alt={review.productName || "상품 이미지"}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    const target = e.target as HTMLImageElement;
+                    target.style.display = "none";
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="w-16 h-16 rounded-lg border border-gray-200 bg-gray-100 flex items-center justify-center flex-shrink-0">
+                <ImageIcon className="h-8 w-8 text-gray-400" />
+              </div>
+            )}
+
+            {/* 상품 정보 */}
+            <div className="flex-1 min-w-0">
+              <h4 className="font-medium text-gray-900 line-clamp-2">
+                {review.productName || "알 수 없는 상품"}
+              </h4>
+              {review.productPrice !== undefined && review.productPrice > 0 && (
+                <p className="mt-1 text-sm text-gray-600">
+                  {review.productPrice.toLocaleString()}원
+                </p>
+              )}
+            </div>
+          </button>
+
+          {/* 액션 버튼 */}
+          <div className="flex gap-2 flex-shrink-0">
             <Button
               variant="ghost"
               size="sm"
