@@ -1917,7 +1917,7 @@ export function AISearchPage({
 
         {/* 우측 채팅 영역 */}
         <div
-          className={`flex min-h-0 flex-col bg-brand-main ${
+          className={`flex min-h-0 flex-col bg-[#ebecf0] ${
             isWidget
               ? "w-full border border-white/10"
               : "w-[400px] border-l border-gray-200"
@@ -1960,7 +1960,7 @@ export function AISearchPage({
 
           {/* 입력창 영역 */}
           <div
-            className={`border-t bg-brand-main p-4 ${
+            className={`border-t bg-[#ebecf0] p-4 ${
               isWidget ? "border-white/10" : "border-gray-200"
             }`}>
             {uploadedImages.length > 0 && (
