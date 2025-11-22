@@ -1383,7 +1383,7 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-10">
                   {recommendationSlides.length > 0 && (
-                    <div className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-orange_bg text-gray-900 shadow-[0_20px_70px_rgba(0,0,0,0.12)]">
+                    <div className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-orange_bg text-gray-900 shadow-[0_4px_12px_rgba(0,0,0,0.06)]">
                       <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(242,100,29,0.12),transparent_30%),radial-gradient(circle_at_80%_0%,rgba(249,165,119,0.18),transparent_28%),radial-gradient(circle_at_60%_90%,rgba(243,156,18,0.16),transparent_33%)]" />
                       <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1505,7 +1505,7 @@ export function AISearchPage({
                     </div>
                   )}
 
-                  <div className="rounded-[32px] border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-main/80 px-6 py-8 shadow-[0_24px_90px_rgba(0,0,0,0.08)] md:px-10">
+                  <div className="rounded-[32px] border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-main/80 px-6 py-8 shadow-[0_4px_12px_rgba(0,0,0,0.06)] md:px-10">
                     <div className="mb-3 flex items-center gap-2 text-brand-orange">
                       <h2 className="text-2xl font-semibold text-gray-900">
                         검색 결과
@@ -1723,7 +1723,7 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-6 bg-brand-main">
                   {/* 대표 상품 - 각 카테고리당 1개씩 */}
-                  <div className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-orange_bg text-gray-900 shadow-[0_20px_70px_rgba(0,0,0,0.12)]">
+                  <div className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-orange_bg text-gray-900 shadow-[0_4px_12px_rgba(0,0,0,0.06)]">
                     <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(242,100,29,0.12),transparent_30%),radial-gradient(circle_at_80%_0%,rgba(249,165,119,0.18),transparent_28%),radial-gradient(circle_at_60%_90%,rgba(243,156,18,0.16),transparent_33%)]" />
                     <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1849,7 +1849,7 @@ export function AISearchPage({
                     </div>
                   </div>
 
-                  <div className="rounded-[32px] border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-main/80 px-6 py-8 shadow-[0_24px_90px_rgba(0,0,0,0.08)] md:px-10">
+                  <div className="rounded-[32px] border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-main/80 px-6 py-8 shadow-[0_4px_12px_rgba(0,0,0,0.06)] md:px-10">
                     {/* 카테고리 버튼 */}
                     <div className="flex flex-wrap gap-2">
                       {multiSearchQueries.map((query) => {
@@ -1917,7 +1917,7 @@ export function AISearchPage({
 
         {/* 우측 채팅 영역 */}
         <div
-          className={`flex min-h-0 flex-col bg-[#ebecf0] ${
+          className={`flex min-h-0 flex-col bg-brand-main ${
             isWidget
               ? "w-full border border-white/10"
               : "w-[400px] border-l border-gray-200"
@@ -1960,7 +1960,7 @@ export function AISearchPage({
 
           {/* 입력창 영역 */}
           <div
-            className={`border-t bg-[#ebecf0] p-4 ${
+            className={`border-t bg-brand-main p-4 ${
               isWidget ? "border-white/10" : "border-gray-200"
             }`}>
             {uploadedImages.length > 0 && (
