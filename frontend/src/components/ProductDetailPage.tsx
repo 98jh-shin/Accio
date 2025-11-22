@@ -391,15 +391,12 @@ export function ProductDetailPage() {
         setReviewsData(normalizedReviews);
       } catch (err) {
         console.error("리뷰 로드 실패:", err);
-        // 실패 시 기존 product.reviews 사용 (fallback)
-        if (product?.reviews) {
-          setReviewsData(product.reviews);
-        }
+        setReviewsData([]);
       }
     };
 
     void loadReviews();
-  }, [productId, product?.reviews]);
+  }, [productId]);
 
   useEffect(() => {
     if (!product?.id || !currentUser) {

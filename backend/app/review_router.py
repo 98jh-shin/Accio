@@ -30,14 +30,14 @@ router = APIRouter(tags=["reviews"])
 
 class ReviewCreate(BaseModel):
     """리뷰 작성 요청"""
-    rating: int = Field(..., ge=1, le=5, description="평점 (1-5)")
+    rating: float = Field(..., ge=1, le=5, description="평점 (1-5)")
     content: str = Field(..., min_length=10, max_length=1000, description="리뷰 내용")
     images: Optional[List[str]] = Field(default=[], max_items=5, description="리뷰 이미지 URL (최대 5개)")
 
 
 class ReviewUpdate(BaseModel):
     """리뷰 수정 요청"""
-    rating: Optional[int] = Field(None, ge=1, le=5, description="평점 (1-5)")
+    rating: Optional[float] = Field(None, ge=1, le=5, description="평점 (1-5)")
     content: Optional[str] = Field(None, min_length=10, max_length=1000, description="리뷰 내용")
     images: Optional[List[str]] = Field(None, max_items=5, description="리뷰 이미지 URL (최대 5개)")
 
@@ -48,7 +48,7 @@ class ReviewResponse(BaseModel):
     productId: str
     userId: str
     userName: str
-    rating: int
+    rating: float
     content: str
     images: List[str]
     createdAt: str
@@ -318,8 +318,13 @@ async def get_product_reviews(
         "status": "active"
     }).sort(sort_field[0], sort_field[1]).skip(offset).limit(limit).to_list(length=limit)
 
-    # 4. 응답 변환
-    review_responses = [ReviewResponse(**r) for r in reviews]
+    # 4. 응답 변환 (None 값 처리)
+    review_responses = []
+    for r in reviews:
+        # userId가 None인 경우 "unknown"으로 대체
+        if r.get("userId") is None:
+            r["userId"] = "unknown"
+        review_responses.append(ReviewResponse(**r))
 
     return ReviewListResponse(total=total, reviews=review_responses)
 
@@ -529,6 +534,10 @@ async def get_my_reviews(
             review_data["productName"] = "삭제된 상품"
             review_data["productImage"] = ""
             review_data["productPrice"] = 0
+
+        # userId가 None인 경우 "unknown"으로 대체
+        if review_data.get("userId") is None:
+            review_data["userId"] = "unknown"
 
         enriched_reviews.append(review_data)
 

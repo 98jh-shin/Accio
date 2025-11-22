@@ -111,30 +111,60 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
       <form onSubmit={handleSubmit} className="space-y-4">
         <h3 className="text-lg font-semibold text-gray-900">리뷰 작성</h3>
 
-        {/* 평점 선택 */}
+        {/* 평점 선택 (0.5 단위) */}
         <div className="space-y-2">
           <label className="block text-sm font-medium text-gray-700">
             평점 <span className="text-red-500">*</span>
           </label>
           <div className="flex items-center gap-1">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <button
-                key={star}
-                type="button"
-                onClick={() => setRating(star)}
-                onMouseEnter={() => setHoverRating(star)}
-                onMouseLeave={() => setHoverRating(0)}
-                className="transition-transform hover:scale-110"
-              >
-                <Star
-                  className={`h-8 w-8 ${
-                    star <= (hoverRating || rating)
-                      ? "fill-yellow-400 text-yellow-400"
-                      : "text-gray-300"
-                  }`}
-                />
-              </button>
-            ))}
+            {[1, 2, 3, 4, 5].map((star) => {
+              const isFullStar = star <= Math.floor(hoverRating || rating);
+              const isHalfStar = star === Math.ceil(hoverRating || rating) && (hoverRating || rating) % 1 !== 0;
+
+              return (
+                <div key={star} className="relative inline-block">
+                  {/* 왼쪽 절반 (0.5점) */}
+                  <button
+                    type="button"
+                    onClick={() => setRating(star - 0.5)}
+                    onMouseEnter={() => setHoverRating(star - 0.5)}
+                    onMouseLeave={() => setHoverRating(0)}
+                    className="absolute left-0 top-0 h-full w-1/2 z-10 cursor-pointer"
+                    aria-label={`${star - 0.5}점`}
+                  />
+                  {/* 오른쪽 절반 (1점) */}
+                  <button
+                    type="button"
+                    onClick={() => setRating(star)}
+                    onMouseEnter={() => setHoverRating(star)}
+                    onMouseLeave={() => setHoverRating(0)}
+                    className="absolute right-0 top-0 h-full w-1/2 z-10 cursor-pointer"
+                    aria-label={`${star}점`}
+                  />
+                  {/* 별 아이콘 */}
+                  <div className="relative pointer-events-none">
+                    {isHalfStar ? (
+                      // 반별 표시
+                      <>
+                        <Star className="h-8 w-8 text-gray-300" />
+                        <div className="absolute top-0 left-0 w-1/2 overflow-hidden">
+                          <Star className="h-8 w-8 fill-yellow-400 text-yellow-400" />
+                        </div>
+                      </>
+                    ) : (
+                      // 전체별 또는 빈별
+                      <Star
+                        className={`h-8 w-8 ${
+                          isFullStar
+                            ? "fill-yellow-400 text-yellow-400"
+                            : "text-gray-300"
+                        }`}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
             {rating > 0 && (
               <span className="ml-2 text-sm text-gray-600">
                 {rating}점
