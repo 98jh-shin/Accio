@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
-import { Star } from "lucide-react";
+import { Star, Upload, X } from "lucide-react";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Textarea } from "./ui/textarea";
+import { uploadReviewImage } from "../api/reviews";
+import { toast } from "sonner";
 import type { Review, ReviewUpdateRequest } from "../types";
 
 interface ReviewEditFormProps {
@@ -15,8 +17,15 @@ export function ReviewEditForm({ review, onSubmit, onCancel }: ReviewEditFormPro
   const [rating, setRating] = useState(review.rating);
   const [hoverRating, setHoverRating] = useState(0);
   const [content, setContent] = useState(review.content);
+  const [images, setImages] = useState<string[]>(review.images || []);
+  const [uploadingImages, setUploadingImages] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // review가 변경되면 images도 업데이트
+  useEffect(() => {
+    setImages(review.images || []);
+  }, [review.images]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,12 +52,52 @@ export function ReviewEditForm({ review, onSubmit, onCancel }: ReviewEditFormPro
       await onSubmit({
         rating,
         content: content.trim(),
+        images: images,
       });
     } catch (err: any) {
       setError(err.response?.data?.detail || "리뷰 수정에 실패했습니다.");
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    if (images.length + files.length > 5) {
+      toast.error("이미지는 최대 5개까지 업로드할 수 있습니다.");
+      return;
+    }
+
+    setUploadingImages(true);
+
+    try {
+      const uploadPromises = Array.from(files).map(async (file) => {
+        if (file.size > 5 * 1024 * 1024) {
+          throw new Error(`${file.name}의 크기가 너무 큽니다. (최대 5MB)`);
+        }
+        if (!file.type.startsWith("image/")) {
+          throw new Error(`${file.name}은(는) 이미지 파일이 아닙니다.`);
+        }
+        const result = await uploadReviewImage(file);
+        return result.url;
+      });
+
+      const uploadedUrls = await Promise.all(uploadPromises);
+      setImages((prev) => [...prev, ...uploadedUrls]);
+      toast.success(`${uploadedUrls.length}개의 이미지가 업로드되었습니다.`);
+    } catch (err: any) {
+      console.error("Failed to upload images:", err);
+      toast.error(err.message || "이미지 업로드에 실패했습니다.");
+    } finally {
+      setUploadingImages(false);
+      e.target.value = "";
+    }
+  };
+
+  const removeImage = (indexToRemove: number) => {
+    setImages((prev) => prev.filter((_, index) => index !== indexToRemove));
   };
 
   return (
@@ -104,6 +153,75 @@ export function ReviewEditForm({ review, onSubmit, onCancel }: ReviewEditFormPro
             <span>최소 10자 이상 작성해주세요</span>
             <span>{content.length} / 1000</span>
           </div>
+        </div>
+
+        {/* 이미지 업로드 */}
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-gray-700">
+            사진 첨부 (선택)
+          </label>
+
+          {/* 업로드된 이미지 미리보기 */}
+          {images.length > 0 && (
+            <div className="flex gap-2 flex-wrap">
+              {images.map((imageUrl, index) => (
+                <div key={index} className="relative w-20 h-20 rounded-lg border border-gray-200 overflow-hidden bg-gray-50 group">
+                  <img
+                    src={`${import.meta.env.VITE_API_URL || "http://localhost:8000"}${imageUrl}`}
+                    alt={`리뷰 이미지 ${index + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeImage(index)}
+                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 업로드 버튼 */}
+          {images.length < 5 && (
+            <div>
+              <input
+                type="file"
+                id="image-upload-edit"
+                accept="image/jpeg,image/jpg,image/png,image/webp"
+                multiple
+                onChange={handleImageUpload}
+                disabled={uploadingImages || isSubmitting}
+                className="hidden"
+              />
+              <label
+                htmlFor="image-upload-edit"
+                className={`flex items-center justify-center gap-2 w-full p-4 border-2 border-dashed rounded-lg cursor-pointer transition ${
+                  uploadingImages || isSubmitting
+                    ? "border-gray-200 bg-gray-50 cursor-not-allowed"
+                    : "border-gray-300 hover:border-gray-400 bg-white"
+                }`}
+              >
+                {uploadingImages ? (
+                  <>
+                    <div className="h-5 w-5 border-2 border-gray-300 border-t-gray-600 rounded-full animate-spin"></div>
+                    <span className="text-sm text-gray-500">업로드 중...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-5 w-5 text-gray-400" />
+                    <span className="text-sm text-gray-600">
+                      이미지 선택 ({images.length}/5)
+                    </span>
+                  </>
+                )}
+              </label>
+              <p className="mt-1 text-xs text-gray-500">
+                JPG, PNG, WEBP 형식, 최대 5MB, 최대 5장
+              </p>
+            </div>
+          )}
         </div>
 
         {/* 에러 메시지 */}

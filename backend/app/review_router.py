@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
 from typing import Optional, List
@@ -6,12 +6,23 @@ from datetime import datetime
 from bson import ObjectId
 import uuid
 import logging
+import os
+from pathlib import Path
+from PIL import Image
+import io
 
 from .database import get_db
 from .models import PRODUCTS_COL, REVIEWS_COL
 from .user_router import get_current_user
 
 logger = logging.getLogger(__name__)
+
+# 업로드 설정
+UPLOAD_DIR = Path("uploads/reviews")
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5MB
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_DIMENSION = 2000  # 최대 가로/세로 픽셀
 
 router = APIRouter(tags=["reviews"])
 
@@ -45,6 +56,10 @@ class ReviewResponse(BaseModel):
     updatedAt: str
     helpful: int
     status: str
+    # 상품 정보 (JOIN 결과 - Optional)
+    productName: Optional[str] = None
+    productImage: Optional[str] = None
+    productPrice: Optional[float] = None
 
 
 class ReviewListResponse(BaseModel):
@@ -125,6 +140,82 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
 
 
 # ==================== API Endpoints ====================
+
+@router.post("/upload/review-image")
+async def upload_review_image(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    리뷰 이미지 업로드
+
+    - 로그인 필수
+    - 최대 5MB
+    - 지원 포맷: JPG, PNG, WEBP
+    - 자동 리사이징 (최대 2000x2000)
+    """
+    # 1. 파일 확장자 확인
+    file_ext = Path(file.filename).suffix.lower()
+    if file_ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"지원하지 않는 파일 형식입니다. 허용: {', '.join(ALLOWED_EXTENSIONS)}"
+        )
+
+    # 2. 파일 읽기
+    contents = await file.read()
+
+    # 3. 파일 크기 확인
+    if len(contents) > MAX_IMAGE_SIZE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"파일 크기가 너무 큽니다. 최대 {MAX_IMAGE_SIZE // (1024*1024)}MB까지 업로드 가능합니다."
+        )
+
+    try:
+        # 4. 이미지 검증 및 리사이징
+        image = Image.open(io.BytesIO(contents))
+
+        # RGB 변환 (PNG 투명도 제거)
+        if image.mode in ("RGBA", "LA", "P"):
+            background = Image.new("RGB", image.size, (255, 255, 255))
+            if image.mode == "P":
+                image = image.convert("RGBA")
+            background.paste(image, mask=image.split()[-1] if image.mode in ("RGBA", "LA") else None)
+            image = background
+        elif image.mode != "RGB":
+            image = image.convert("RGB")
+
+        # 리사이징 (비율 유지)
+        width, height = image.size
+        if width > MAX_DIMENSION or height > MAX_DIMENSION:
+            ratio = min(MAX_DIMENSION / width, MAX_DIMENSION / height)
+            new_size = (int(width * ratio), int(height * ratio))
+            image = image.resize(new_size, Image.Resampling.LANCZOS)
+            logger.info(f"[Upload] 이미지 리사이징: {width}x{height} -> {new_size[0]}x{new_size[1]}")
+
+        # 5. 고유 파일명 생성
+        unique_filename = f"{uuid.uuid4()}{file_ext}"
+        file_path = UPLOAD_DIR / unique_filename
+
+        # 6. 이미지 저장 (JPEG 최적화)
+        image.save(file_path, format="JPEG", quality=85, optimize=True)
+
+        # 7. URL 생성 (상대 경로)
+        image_url = f"/uploads/reviews/{unique_filename}"
+
+        logger.info(f"[Upload] 리뷰 이미지 업로드 완료: {image_url}, size={len(contents)}")
+
+        return {
+            "success": True,
+            "url": image_url,
+            "filename": unique_filename
+        }
+
+    except Exception as e:
+        logger.error(f"[Upload] 이미지 처리 실패: {e}")
+        raise HTTPException(status_code=400, detail="이미지 파일이 손상되었거나 처리할 수 없습니다.")
+
 
 @router.post("/products/{product_id}/reviews", response_model=ReviewResponse, status_code=201)
 async def create_review(
@@ -403,6 +494,7 @@ async def get_my_reviews(
 
     - 로그인 필수
     - 최신순 정렬
+    - 상품 정보 포함 (JOIN)
     """
     # 1. 사용자 정보 추출
     user_id = current_user.get("_id")
@@ -418,8 +510,29 @@ async def get_my_reviews(
         "status": "active"
     }).sort("createdAt", -1).skip(offset).limit(limit).to_list(length=limit)
 
-    # 3. 응답 변환
-    review_responses = [ReviewResponse(**r) for r in reviews]
+    # 3. 상품 정보 JOIN
+    enriched_reviews = []
+    for review in reviews:
+        product_id = review.get("productId")
+        product = await get_product(db, product_id)
+
+        # 리뷰 데이터에 상품 정보 추가
+        review_data = dict(review)
+        if product:
+            # products_v3는 title 필드 사용
+            review_data["productName"] = product.get("title", "알 수 없는 상품")
+            review_data["productImage"] = product.get("image", "")
+            review_data["productPrice"] = product.get("price", 0)
+        else:
+            # 상품이 삭제된 경우 기본값
+            review_data["productName"] = "삭제된 상품"
+            review_data["productImage"] = ""
+            review_data["productPrice"] = 0
+
+        enriched_reviews.append(review_data)
+
+    # 4. 응답 변환
+    review_responses = [ReviewResponse(**r) for r in enriched_reviews]
 
     logger.info(f"[Review] 내 리뷰 조회: user_id={user_id}, total={total}")
 
