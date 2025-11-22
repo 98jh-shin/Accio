@@ -65,6 +65,7 @@ const AVAILABLE_MENU_PATHS = new Set([
   "/orders",
   "/claims",
   "/wishlist",
+  "/reviews",
   "/customer-service",
   "/repeat-purchases",
   "/recently-viewed",

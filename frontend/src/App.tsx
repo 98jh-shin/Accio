@@ -26,6 +26,7 @@ import PaymentFail from "./components/PaymentFail"; // 결제 실패 컴포넌�
 import { RepeatPurchasePage } from "./components/RepeatPurchasePage";
 import { RecentlyViewedPage } from "./components/RecentlyViewedPage";
 import { BecomeSellerPage } from "./components/BecomeSellerPage";
+import { MyReviewsPage } from "./components/MyReviewsPage";
 import axios, { AxiosError, AxiosRequestConfig } from "axios";
 import { useAppState } from "./context/app-state";
 import { PromoPage } from "./components/PromoPage";
@@ -217,6 +218,7 @@ function AppRoutes() {
           {/* 마이페이지용 라우트  추가 */}
           <Route path="/repeat-purchases" element={<RepeatPurchasePage />} />
           <Route path="/recently-viewed" element={<RecentlyViewedPage />} />
+          <Route path="/reviews" element={<MyReviewsPage />} />
           {/* 마이페이지용 라우트  추가 */}
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/become-seller" element={<BecomeSellerPage />} />
