@@ -207,14 +207,23 @@ export function ProductListPage() {
     restoreScrollPosition();
   }, [restorationData, loadProducts]);
 
-  // 필터나 정렬이 바뀔 때마다 첫 페이지부터 다시 불러온다
+  // 초기 로드: 컴포넌트 마운트 시 한 번만 실행
   useEffect(() => {
-    // 초기 마운트 시에만 실행 (복원 모드가 아닐 때)
     if (initialLoadRef.current && !restorationData) {
       loadProducts(1, { reset: true });
-      initialLoadRef.current = false; // 이후 실행 방지
+      initialLoadRef.current = false;
     }
-  }, [loadProducts, restorationData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restorationData]); // loadProducts 제거하여 필터 변경 시 재실행 방지
+
+  // 필터나 정렬이 바뀔 때마다 첫 페이지부터 다시 불러온다
+  useEffect(() => {
+    // 초기 로드가 완료된 후에만 실행 (복원 모드가 아닐 때)
+    if (!initialLoadRef.current && !restorationData) {
+      loadProducts(1, { reset: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCategory, searchQuery, selectedBrands, sortBy, priceRange]);
 
   // 스크롤 하단에 도달하면 다음 페이지를 자동으로 요청한다.
   useEffect(() => {
@@ -354,7 +363,8 @@ export function ProductListPage() {
               variant="outline"
               size="sm"
               onClick={() => setShowFilters((prev) => !prev)}
-              className="h-9 w-[120px] md:hidden">
+              className="h-9 w-[120px] md:hidden"
+            >
               <Filter className="mr-2 h-4 w-4" />
               필터
             </Button>
@@ -362,7 +372,8 @@ export function ProductListPage() {
               value={sortBy}
               onValueChange={(value) => {
                 setSortBy(value);
-              }}>
+              }}
+            >
               <SelectTrigger className="h-9 w-[150px]">
                 <SelectValue placeholder="정렬" />
               </SelectTrigger>
@@ -390,7 +401,8 @@ export function ProductListPage() {
               className={cn(
                 "w-full md:w-64 shrink-0 border-gray-200 bg-brand-main lg:max-h-[calc(100vh-128px)] lg:overflow-y-auto",
                 showFilters ? "block" : "hidden md:block"
-              )}>
+              )}
+            >
               <div className="flex items-center justify-between border-b px-5 py-4 ">
                 <h3 className="text-sm font-semibold text-gray-900">필터</h3>
                 <Button variant="ghost" size="sm" onClick={handleResetFilters}>
@@ -413,7 +425,8 @@ export function ProductListPage() {
                       />
                       <label
                         htmlFor="all-category"
-                        className="cursor-pointer text-sm">
+                        className="cursor-pointer text-sm"
+                      >
                         전체
                       </label>
                     </div>
@@ -429,7 +442,8 @@ export function ProductListPage() {
                           />
                           <label
                             htmlFor={`cat-${category}`}
-                            className="ml-2 cursor-pointer text-sm">
+                            className="ml-2 cursor-pointer text-sm"
+                          >
                             {category}
                           </label>
                         </div>
@@ -457,7 +471,8 @@ export function ProductListPage() {
                           />
                           <label
                             htmlFor={`brand-${brand}`}
-                            className="ml-2 cursor-pointer text-sm">
+                            className="ml-2 cursor-pointer text-sm"
+                          >
                             {brand}
                           </label>
                         </div>
@@ -507,7 +522,8 @@ export function ProductListPage() {
                 )}
                 <Button
                   variant="outline"
-                  onClick={() => loadProducts(1, { reset: true })}>
+                  onClick={() => loadProducts(1, { reset: true })}
+                >
                   <RefreshCw className="mr-2 h-4 w-4" />
                   다시 시도
                 </Button>
@@ -518,7 +534,8 @@ export function ProductListPage() {
                 <Button
                   variant="outline"
                   className="mt-4"
-                  onClick={() => navigate("/")}>
+                  onClick={() => navigate("/")}
+                >
                   홈으로 가기
                 </Button>
               </div>

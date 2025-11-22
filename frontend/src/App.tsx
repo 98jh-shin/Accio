@@ -16,7 +16,10 @@ import { AddProductPage } from "./components/AddProductPage";
 import { CustomerServicePage } from "./components/CustomerServicePage";
 import { Toaster } from "./components/ui/sonner";
 import { AppStateProvider } from "./context/app-state";
-import { HeaderVisibilityProvider, useHeaderVisibility } from "./context/header-visibility";
+import {
+  HeaderVisibilityProvider,
+  useHeaderVisibility,
+} from "./context/header-visibility";
 import { AISearchPage } from "./components/AiSearchPage";
 import PaymentSuccess from "./components/PaymentSuccess"; // 결제 성공 컴포넌트
 import PaymentFail from "./components/PaymentFail"; // 결제 실패 컴포넌트
@@ -30,24 +33,25 @@ import { FloatingChatButton } from "./components/FloatingChatButton";
 import { AiChatWidget } from "./components/AiChatWidget";
 function ScrollToTop() {
   const location = useLocation();
-  const STORAGE_KEY = 'scrollPositions';
+  const STORAGE_KEY = "scrollPositions";
 
   useEffect(() => {
     const currentPath = location.pathname;
 
-    // ProductListPage는 자체 스크롤 복원 로직 사용
-    if (currentPath === '/products') return;
+    // ProductListPage와 ProductDetailPage는 자체 스크롤 복원 로직 사용
+    if (currentPath === "/products" || currentPath.startsWith("/product/"))
+      return;
 
     return () => {
       // 페이지를 떠날 때 스크롤 위치 저장
       try {
         const positions = JSON.parse(
-          sessionStorage.getItem(STORAGE_KEY) || '{}'
+          sessionStorage.getItem(STORAGE_KEY) || "{}"
         );
         positions[currentPath] = window.scrollY;
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(positions));
       } catch (error) {
-        console.error('Failed to save scroll position:', error);
+        console.error("Failed to save scroll position:", error);
       }
     };
   }, [location.pathname]);
@@ -55,14 +59,13 @@ function ScrollToTop() {
   useEffect(() => {
     const currentPath = location.pathname;
 
-    // ProductListPage는 자체 스크롤 복원 로직 사용
-    if (currentPath === '/products') return;
+    // ProductListPage와 ProductDetailPage는 자체 스크롤 복원 로직 사용
+    if (currentPath === "/products" || currentPath.startsWith("/product/"))
+      return;
 
     // 저장된 스크롤 위치 복원
     try {
-      const positions = JSON.parse(
-        sessionStorage.getItem(STORAGE_KEY) || '{}'
-      );
+      const positions = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "{}");
       const savedPosition = positions[currentPath];
 
       if (savedPosition !== undefined) {
@@ -71,7 +74,7 @@ function ScrollToTop() {
         window.scrollTo(0, 0);
       }
     } catch (error) {
-      console.error('Failed to restore scroll position:', error);
+      console.error("Failed to restore scroll position:", error);
       window.scrollTo(0, 0);
     }
   }, [location.pathname]);
