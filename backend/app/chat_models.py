@@ -10,6 +10,7 @@ class ChatRequest(BaseModel):
     user_id: Optional[str] = None
     conversation_id: Optional[str] = None
     images: Optional[List[ImageData]] = [] # 이미지
+    current_product_id: Optional[str] = None  # 현재 보고 있는 상품 ID
     
     
 class ChatResponse(BaseModel):

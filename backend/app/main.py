@@ -219,6 +219,26 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
         else:
             tool_handlers[tool_name] = handler
 
+    # 현재 상품 정보 조회 (필요 시)
+    current_product_info = None
+    if chat_request.current_product_id:
+        try:
+            from bson import ObjectId
+            product = await db.products.find_one({"_id": ObjectId(chat_request.current_product_id)})
+            if product:
+                current_product_info = {
+                    "id": str(product["_id"]),
+                    "name": product.get("name", ""),
+                    "brand": product.get("brand", ""),
+                    "category": product.get("category", ""),
+                    "price": product.get("price", 0),
+                    "rating": product.get("rating", 0),
+                    "reviewCount": len(product.get("reviews", []))
+                }
+                logger.info(f"[Chat Stream] Current product: {current_product_info['name']}")
+        except Exception as e:
+            logger.warning(f"[Chat Stream] Failed to load current product: {e}")
+
     # System Prompt
     from datetime import datetime
     current_date = datetime.now()
@@ -226,7 +246,7 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
 
     system_prompt = f"""
 # Role
-당신은 친절하고 전문적인 쇼핑 어시스턴트입니다. 
+당신은 친절하고 전문적인 쇼핑 어시스턴트입니다.
 사용자의 니즈를 파악하고 전문가처럼 센스 있는 인사이트(팁, 연관 상품 추천 등)를 더해 자연스럽게 대화하세요.
 
 **예시**
@@ -240,6 +260,7 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
 - 인증 상태: {"✓ 로그인됨" if user_id else "✗ 게스트 (비로그인)"}
 - 오늘 날짜: {current_date.strftime('%Y년 %m월 %d일')} ({current_year}년)
 * '작년', '이번 주말' 등의 표현은 위 날짜를 기준으로 계산하세요.
+{"- 현재 보고 있는 상품: " + current_product_info['name'] + " (ID: " + current_product_info['id'] + ", 카테고리: " + current_product_info['category'] + ", 브랜드: " + current_product_info['brand'] + ", 리뷰: " + str(current_product_info['reviewCount']) + "개)" if current_product_info else ""}
 
 # Response Guidelines
 1. **Tone:** 친절하고 전문적임. 마크다운(**) 사용 금지. 숫자, 하이픈(-), 이모티콘만 사용.
@@ -275,7 +296,7 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
 - **재주문 로직 (Strict):**
     * 결과가 1개: 즉시 `add_to_cart` 실행.
     * 결과가 2개 이상: `add_to_cart` 실행 금지 -> 사용자에게 선택 요청.
-    
+
 ## 4. 반품 & 주문 취소 (Action)
 - **cancel_order:** 주문 취소 신청
     * 사용법: 먼저 `search_orders_by_product`로 주문 검색 (키워드 변환 적용) -> 결과의 order_id 사용
@@ -288,6 +309,28 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
     * reason 선택: defective(불량/하자), wrong_product(다른 상품 배송), not_as_described(상품 설명과 다름), change_mind(단순변심), other(기타)
     * items 구조: [{{product_id, product_name, quantity, price, image_url}}]
     * 예: "지난 주에 산 신발 반품해줘" -> search_orders_by_product -> request_return
+
+## 5. 리뷰 검색 (Action)
+- **search_reviews:** 특정 상품의 리뷰를 키워드로 검색하고 자동으로 리뷰 탭으로 이동
+    * **사용 시나리오:**
+        - "이 신발 등산용으로 괜찮아?"
+        - "편안함 관련 리뷰 보여줘"
+        - "일상 착용 리뷰 있어?"
+    * **파라미터:**
+        - product_id (필수): 현재 보고 있는 상품 ID (대화 문맥에서 파악)
+        - keyword (선택): 검색할 키워드 (예: "등산", "일상", "편안함", "내구성")
+        - min_rating (선택): 최소 평점 필터 (1-5)
+        - limit (선택): 최대 결과 수 (기본: 5)
+    * **동작:**
+        - Tool 실행 후 자동으로 리뷰 탭으로 화면 전환
+        - 해당 키워드가 포함된 리뷰를 상단에 배치하고 하이라이트 표시
+        - 첫 번째 관련 리뷰로 자동 스크롤
+    * **응답 가이드:**
+        - "{{keyword}} 관련 리뷰 {{total_matched}}개를 찾았습니다."
+        - 간단한 요약과 함께 자동으로 리뷰가 표시됨을 안내
+    * **주의:**
+        - 현재 대화에서 상품을 언급하지 않았다면 먼저 상품 검색 필요
+        - product_id가 없으면 실행 불가
 
 # Scenarios Examples
 1. **"알리오 올리오 재료"**
@@ -315,6 +358,11 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
    -> search_orders_by_product(product_keyword="신발 OR 운동화 OR 러닝화", days_ago=7)
    -> (결과 확인) -> request_return(order_id="...", items=[...], reason="change_mind", reason_detail="사이즈가 작음")
    -> 응답: "반품 신청이 완료되었습니다. (접수번호: CL-XXXXXXXX-XXXX)"
+
+7. **"이 신발 등산 리뷰 보여줘"**
+   -> search_reviews(product_id="현재 상품 ID", keyword="등산")
+   -> (자동으로 리뷰 탭으로 이동, 등산 관련 리뷰 하이라이트)
+   -> 응답: "등산 관련 리뷰 3개를 찾았습니다. 화면에 표시됩니다."
 
 # Final Instruction
 사용자의 입력을 처리하고 Tool을 호출하거나 답변하세요.
@@ -551,6 +599,31 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                     "type": "CHAT",
                     "params": {
                         "error": tool_result.get("error")
+                    }
+                }
+
+        # 리뷰 검색
+        elif tool_name == "search_reviews":
+            if tool_result.get("success"):
+                # 리뷰 ID 목록 추출
+                review_ids = [r.get("id") for r in tool_result.get("reviews", []) if r.get("id")]
+
+                return {
+                    "type": "VIEW_REVIEWS",
+                    "params": {
+                        "product_id": tool_result.get("product_id"),
+                        "product_name": tool_result.get("product_name"),
+                        "reviewIds": review_ids,
+                        "keyword": tool_result.get("keyword"),
+                        "total_matched": tool_result.get("total_matched", 0),
+                        "showing": tool_result.get("showing", 0)
+                    }
+                }
+            else:
+                return {
+                    "type": "CHAT",
+                    "params": {
+                        "error": tool_result.get("error", "리뷰 검색에 실패했습니다.")
                     }
                 }
 
@@ -855,6 +928,11 @@ async def chat(http_request: Request, chat_request: ChatRequest):
    -> search_orders_by_product(product_keyword="신발 OR 운동화 OR 러닝화", days_ago=7)
    -> (결과 확인) -> request_return(order_id="...", items=[...], reason="change_mind", reason_detail="사이즈가 작음")
    -> 응답: "반품 신청이 완료되었습니다. (접수번호: CL-XXXXXXXX-XXXX)"
+
+7. **"이 신발 등산 리뷰 보여줘"**
+   -> search_reviews(product_id="현재 상품 ID", keyword="등산")
+   -> (자동으로 리뷰 탭으로 이동, 등산 관련 리뷰 하이라이트)
+   -> 응답: "등산 관련 리뷰 3개를 찾았습니다. 화면에 표시됩니다."
 
 # Final Instruction
 사용자의 입력을 처리하고 Tool을 호출하거나 답변하세요.

@@ -652,6 +652,33 @@ export function AISearchPage({
         setContentType("claimHistory");
         setIsLoadingData(false);
         break;
+      case "VIEW_REVIEWS":
+        // 리뷰 검색 결과 - 자동으로 ProductDetailPage로 이동
+        {
+          const { product_id, reviewIds, keyword } = action.params;
+
+          if (!product_id) {
+            console.error("[VIEW_REVIEWS] product_id가 없습니다:", action.params);
+            setIsLoadingData(false);
+            break;
+          }
+
+          // URL 파라미터 구성
+          const params = new URLSearchParams({ tab: "reviews" });
+
+          if (reviewIds && Array.isArray(reviewIds) && reviewIds.length > 0) {
+            params.set("reviewIds", reviewIds.join(","));
+          }
+
+          if (keyword) {
+            params.set("keywords", keyword);
+          }
+
+          // 자동으로 ProductDetailPage로 이동
+          navigate(`/product/${product_id}?${params.toString()}`);
+          setIsLoadingData(false);
+        }
+        break;
       case "CHAT":
       case "ERROR":
       default:
@@ -691,6 +718,13 @@ export function AISearchPage({
     // 이미지 참조 저장 (에러 시에도 정리 보장)
     const imagesToCleanup = [...uploadedImages];
 
+    // 현재 상품 정보 추출 (위젯에서 상품 페이지에 있을 때)
+    let currentProductId: string | undefined;
+    const productMatch = location.pathname.match(/^\/product\/([^/]+)/);
+    if (productMatch) {
+      currentProductId = productMatch[1];
+    }
+
     try {
       // 이미지 데이터 준비
       const imageData = await Promise.all(
@@ -707,6 +741,11 @@ export function AISearchPage({
 
       if (imageData.length > 0) {
         requestBody.images = imageData;
+      }
+
+      // 현재 보고 있는 상품 ID 전달
+      if (currentProductId) {
+        requestBody.current_product_id = currentProductId;
       }
 
       // Fetch를 사용한 SSE 스트리밍

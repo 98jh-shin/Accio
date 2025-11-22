@@ -447,6 +447,36 @@ SHOPPING_TOOLS = [
                 }
             }
         }
+    },
+    {
+        "toolSpec": {
+            "name": "search_reviews",
+            "description": "상품의 리뷰를 검색하고 필터링합니다. 특정 키워드나 사용 용도에 관련된 리뷰를 찾을 때 사용하세요. 예: '등산', '일상', '편안함' 등의 키워드로 리뷰 검색",
+            "inputSchema": {
+                "json": {
+                    "type": "object",
+                    "properties": {
+                        "product_id": {
+                            "type": "string",
+                            "description": "검색할 상품 ID"
+                        },
+                        "keyword": {
+                            "type": "string",
+                            "description": "리뷰 내용에서 찾을 키워드 (예: '등산', '일상', '편안함')"
+                        },
+                        "min_rating": {
+                            "type": "number",
+                            "description": "최소 평점 필터 (1-5, 선택)"
+                        },
+                        "limit": {
+                            "type": "number",
+                            "description": "반환할 최대 리뷰 개수 (기본: 5)"
+                        }
+                    },
+                    "required": ["product_id"]
+                }
+            }
+        }
     }
 ]
 
@@ -1926,6 +1956,99 @@ class ToolHandlers:
             logger.error(f"[Tool] request_return error: {e}", exc_info=True)
             return {"error": str(e), "success": False}
 
+    async def search_reviews(
+        self,
+        product_id: str,
+        keyword: Optional[str] = None,
+        min_rating: Optional[int] = None,
+        limit: int = 5
+    ) -> Dict[str, Any]:
+        """리뷰 검색 및 필터링 Tool"""
+        try:
+            logger.info(f"[Tool] search_reviews: product_id={product_id}, keyword={keyword}, min_rating={min_rating}")
+
+            # MongoDB에서 상품 조회
+            try:
+                product = await self.db.products.find_one({"_id": ObjectId(product_id)})
+            except Exception as e:
+                logger.error(f"[Tool] search_reviews: Invalid product_id format: {e}")
+                return {
+                    "error": "유효하지 않은 상품 ID입니다.",
+                    "reviews": [],
+                    "total_matched": 0
+                }
+
+            if not product:
+                return {
+                    "error": "상품을 찾을 수 없습니다.",
+                    "reviews": [],
+                    "total_matched": 0
+                }
+
+            # 리뷰 가져오기
+            reviews = product.get("reviews", [])
+
+            if not reviews:
+                return {
+                    "product_id": product_id,
+                    "product_name": product.get("name", ""),
+                    "keyword": keyword,
+                    "reviews": [],
+                    "total_matched": 0,
+                    "message": "이 상품에는 아직 리뷰가 없습니다."
+                }
+
+            # 키워드 필터링
+            if keyword:
+                keyword_lower = keyword.lower()
+                filtered_reviews = []
+                for r in reviews:
+                    content = r.get("content", "").lower()
+                    if keyword_lower in content:
+                        filtered_reviews.append(r)
+                reviews = filtered_reviews
+
+            # 평점 필터링
+            if min_rating is not None:
+                reviews = [r for r in reviews if r.get("rating", 0) >= min_rating]
+
+            # 정렬 (도움이 됨 순 > 최신순)
+            reviews.sort(key=lambda x: (x.get("helpful", 0), x.get("date", "")), reverse=True)
+
+            # 제한
+            limited_reviews = reviews[:limit]
+
+            # 포맷팅
+            formatted_reviews = []
+            for r in limited_reviews:
+                formatted_reviews.append({
+                    "id": r.get("id"),
+                    "userName": r.get("userName", "익명"),
+                    "rating": r.get("rating", 0),
+                    "content": r.get("content", ""),
+                    "date": r.get("date", ""),
+                    "helpful": r.get("helpful", 0),
+                    "images": r.get("images", [])
+                })
+
+            return {
+                "success": True,
+                "product_id": product_id,
+                "product_name": product.get("name", ""),
+                "keyword": keyword,
+                "total_matched": len(reviews),
+                "showing": len(formatted_reviews),
+                "reviews": formatted_reviews
+            }
+
+        except Exception as e:
+            logger.error(f"[Tool] search_reviews error: {e}", exc_info=True)
+            return {
+                "error": str(e),
+                "reviews": [],
+                "total_matched": 0
+            }
+
     def get_handlers_dict(self) -> Dict[str, Any]:
         """Tool 이름 → Handler 함수 매핑 반환"""
         return {
@@ -1943,5 +2066,6 @@ class ToolHandlers:
             "get_recently_viewed": self.get_recently_viewed,
             "semantic_search": self.semantic_search,
             "cancel_order": self.cancel_order,
-            "request_return": self.request_return
+            "request_return": self.request_return,
+            "search_reviews": self.search_reviews
         }
