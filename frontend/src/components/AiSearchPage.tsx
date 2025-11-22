@@ -1155,13 +1155,28 @@ export function AISearchPage({
   useEffect(() => {
     const container = chatContainerRef.current;
     if (!container) return;
+
     const onScroll = () => {
       if (container.scrollTop === 0) {
         loadPreviousConversation(true);
       }
     };
+
+    // Wheel 이벤트로 오버스크롤 감지 (스크롤이 없을 때도 작동)
+    const onWheel = (e: WheelEvent) => {
+      // 위로 스크롤 시도 && 이미 맨 위에 있을 때
+      if (e.deltaY < 0 && container.scrollTop === 0) {
+        loadPreviousConversation(true);
+      }
+    };
+
     container.addEventListener("scroll", onScroll);
-    return () => container.removeEventListener("scroll", onScroll);
+    container.addEventListener("wheel", onWheel, { passive: true });
+
+    return () => {
+      container.removeEventListener("scroll", onScroll);
+      container.removeEventListener("wheel", onWheel);
+    };
   }, [loadPreviousConversation]);
 
   // 컴포넌트 언마운트 시 모든 Object URL 정리 (메모리 누수 방지)
