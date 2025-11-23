@@ -15,6 +15,8 @@ import {
   Send,
   X,
   ImagePlus,
+  RotateCcw,
+  Truck,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Header } from "./Header";
@@ -26,6 +28,7 @@ import { ProductPreviewCard } from "./ProductPreviewCard";
 import { Card } from "./ui/card";
 import { ImageWithFallback } from "./figma/ImageWithFallback";
 import { Badge } from "./ui/badge";
+import { Separator } from "./ui/separator";
 import { CartPage } from "./CartPage";
 import { WishlistPage } from "./WishlistPage";
 import { ClaimHistoryPage } from "./ClaimHistoryPage";
@@ -72,6 +75,12 @@ interface OrderItem {
   selected_size?: string;
 }
 
+interface Claim {
+  type: "cancel" | "return";
+  status: "pending" | "approved" | "rejected" | "completed";
+  order_id: string;
+}
+
 interface Order {
   order_id: string;
   amount: number;
@@ -82,6 +91,8 @@ interface Order {
   payment_method: string;
   approved_at: string;
   created_at: string;
+  claim?: Claim;
+  calculated_status?: "pending" | "shipping" | "completed" | "canceled";
 }
 
 interface CartItem {
@@ -106,6 +117,73 @@ interface WishlistItem {
 interface AISearchPageProps {
   variant?: "page" | "widget";
   onCloseWidget?: () => void;
+}
+
+// 주문 상태를 계산하는 함수 (판매자쪽과 동기화)
+function getOrderStatusDisplay(order: Order): { label: string; color: string } {
+  // 클레임 상태가 있으면 우선 표시
+  if (order.claim) {
+    const { type, status: claimStatus } = order.claim;
+    const typeLabel = type === "cancel" ? "취소" : "반품";
+
+    if (claimStatus === "pending") {
+      return {
+        label: `${typeLabel} 대기중`,
+        color: "bg-yellow-100 text-yellow-600",
+      };
+    }
+    if (claimStatus === "approved") {
+      return {
+        label: `${typeLabel} 승인됨`,
+        color: "bg-green-100 text-green-600",
+      };
+    }
+    if (claimStatus === "rejected") {
+      return { label: `${typeLabel} 거부됨`, color: "bg-red-100 text-red-600" };
+    }
+    if (claimStatus === "completed") {
+      return { label: `${typeLabel} 완료`, color: "bg-blue-100 text-blue-600" };
+    }
+  }
+
+  // 백엔드에서 계산된 상태 사용 (판매자쪽과 동일한 로직)
+  let calculatedStatus = order.calculated_status;
+
+  // calculated_status가 없으면 프론트엔드에서 계산 (fallback)
+  if (!calculatedStatus) {
+    try {
+      const createdAt = new Date(order.created_at);
+      const now = new Date();
+      const daysPassed = Math.floor(
+        (now.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24)
+      );
+
+      if (daysPassed < 1) {
+        calculatedStatus = "pending";
+      } else if (daysPassed < 4) {
+        calculatedStatus = "shipping";
+      } else {
+        calculatedStatus = "completed";
+      }
+    } catch {
+      calculatedStatus = "pending";
+    }
+  }
+
+  // 계산된 상태를 라벨로 변환
+  const statusMap: Record<string, { label: string; color: string }> = {
+    pending: { label: "배송 준비중", color: "bg-yellow-100 text-yellow-600" },
+    shipping: { label: "배송 중", color: "bg-purple-100 text-purple-600" },
+    completed: { label: "배송 완료", color: "bg-blue-100 text-blue-600" },
+    canceled: { label: "주문 취소", color: "bg-red-100 text-red-600" },
+  };
+
+  return (
+    statusMap[calculatedStatus] || {
+      label: "알 수 없음",
+      color: "bg-gray-100 text-gray-600",
+    }
+  );
 }
 
 export function AISearchPage({
@@ -519,7 +597,18 @@ export function AISearchPage({
             action.params.results &&
             typeof action.params.results === "object"
           ) {
-            setMultiSearchResults(action.params.results);
+            // 백엔드 응답 구조 변환: {query: {ranked_top5, all_products}} → {query: all_products}
+            const transformedResults: Record<string, Product[]> = {};
+            Object.entries(action.params.results).forEach(([query, data]: [string, any]) => {
+              // 새 구조에서 all_products 추출
+              if (data && typeof data === 'object' && 'all_products' in data) {
+                transformedResults[query] = data.all_products;
+              } else if (Array.isArray(data)) {
+                // 이전 구조 (배열)도 지원
+                transformedResults[query] = data;
+              }
+            });
+            setMultiSearchResults(transformedResults);
             if (queries.length > 0) {
               setSelectedMultiCategory(queries[0]);
             }
@@ -1709,73 +1798,155 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-4">
                   {orders.map((order) => (
-                    <Card key={order.order_id} className="p-6">
-                      <div className="mb-4 flex items-start justify-between">
+                    <Card
+                      key={order.order_id}
+                      className="space-y-4 border-gray-200 p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <h3 className="font-semibold text-gray-900">
-                            {order.order_name}
-                          </h3>
-                          <p className="mt-1 text-sm text-gray-500">
-                            주문일:{" "}
-                            {new Date(order.created_at).toLocaleDateString()}
+                          <p className="text-xs text-gray-500">주문번호</p>
+                          <p className="font-mono text-sm text-gray-800">
+                            {order.order_id}
                           </p>
                         </div>
-                        <Badge
-                          className={`${
-                            order.status === "completed"
-                              ? "bg-green-100 text-green-800"
-                              : order.status === "pending"
-                              ? "bg-yellow-100 text-yellow-800"
-                              : "bg-blue-100 text-blue-800"
-                          }`}>
-                          {order.status}
-                        </Badge>
+                        <div className="flex items-center gap-2 text-sm text-gray-500">
+                          <RotateCcw className="h-4 w-4" />
+                          {new Date(order.approved_at).toLocaleDateString(
+                            "ko-KR"
+                          )}
+                        </div>
+                        {(() => {
+                          const statusDisplay = getOrderStatusDisplay(order);
+                          return (
+                            <Badge className={statusDisplay.color}>
+                              {statusDisplay.label}
+                            </Badge>
+                          );
+                        })()}
                       </div>
 
-                      {order.items && order.items.length > 0 && (
-                        <div className="space-y-3 border-t pt-4">
-                          {order.items.map((item, idx) => (
-                            <div key={idx} className="flex gap-3">
-                              {item.image_url && (
+                      <Separator />
+
+                      <div className="space-y-4">
+                        {order.items && order.items.length > 0 ? (
+                          order.items.map((item, idx) => (
+                            <div
+                              key={`${order.order_id}-${item.product_id}-${idx}`}
+                              className="flex gap-4 border border-gray-100 p-4 hover:bg-gray-50 transition-colors"
+                            >
+                              <div
+                                className="h-20 w-20 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 cursor-pointer"
+                                onClick={() =>
+                                  navigate(`/product/${item.product_id}`)
+                                }
+                              >
                                 <ImageWithFallback
-                                  src={item.image_url}
+                                  src={item.image_url || ""}
                                   alt={item.product_name}
-                                  className="h-16 w-16 rounded object-cover"
+                                  className="h-full w-full object-cover"
                                 />
-                              )}
-                              <div className="flex-1">
-                                <p className="text-sm font-medium text-gray-900">
-                                  {item.product_name}
-                                </p>
-                                <p className="mt-1 text-xs text-gray-500">
-                                  {item.quantity}개 ·{" "}
-                                  {item.price.toLocaleString()}원
-                                </p>
-                                {(item.selected_color ||
-                                  item.selected_size) && (
-                                  <p className="mt-1 text-xs text-gray-500">
+                              </div>
+                              <div className="flex flex-1 flex-col justify-between">
+                                <div>
+                                  <p
+                                    className="text-sm font-medium text-gray-900 hover:underline cursor-pointer"
+                                    onClick={() =>
+                                      navigate(`/product/${item.product_id}`)
+                                    }
+                                  >
+                                    {item.product_name}
+                                  </p>
+                                  <p className="text-xs text-gray-500 mt-1">
                                     {item.selected_color &&
                                       `색상: ${item.selected_color}`}
-                                    {item.selected_color &&
-                                      item.selected_size &&
-                                      " · "}
                                     {item.selected_size &&
-                                      `사이즈: ${item.selected_size}`}
+                                      ` · 사이즈: ${item.selected_size}`}
                                   </p>
-                                )}
+                                  <p className="text-xs text-gray-500">
+                                    수량: {item.quantity}개
+                                  </p>
+                                </div>
+                                <div className="flex items-center justify-between mt-2">
+                                  <p className="text-sm font-semibold text-gray-900">
+                                    {(
+                                      item.price * item.quantity
+                                    ).toLocaleString()}
+                                    원
+                                  </p>
+                                </div>
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      )}
+                          ))
+                        ) : (
+                          <div className="flex gap-4 border border-gray-100 p-4">
+                            <div className="flex flex-1 flex-col justify-between">
+                              <div>
+                                <p className="text-sm font-medium text-gray-900">
+                                  {order.order_name}
+                                </p>
+                                <p className="text-xs text-gray-500 mt-1">
+                                  결제방법: {order.payment_method}
+                                </p>
+                                <p className="text-xs text-gray-500">
+                                  주문자: {order.customer_name}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
 
-                      <div className="mt-4 flex items-center justify-between border-t pt-4">
-                        <span className="text-sm text-gray-600">
-                          총 결제금액
-                        </span>
-                        <span className="text-lg font-semibold text-gray-900">
-                          {order.amount.toLocaleString()}원
-                        </span>
+                      <Separator />
+
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                          <div className="text-gray-500">
+                            총 결제 금액{" "}
+                            <span className="font-semibold text-gray-900">
+                              {order.amount.toLocaleString()}원
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              alert("배송 조회 기능은 마이페이지에서 이용 가능합니다.");
+                            }}
+                            className="flex items-center gap-1"
+                          >
+                            <Truck className="h-3 w-3" />
+                            배송 현황
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              alert("반품 신청 기능은 마이페이지에서 이용 가능합니다.");
+                            }}
+                          >
+                            반품 신청
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate("/customer-service")}
+                          >
+                            문의하기
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                            onClick={() => {
+                              alert("주문 취소 기능은 마이페이지에서 이용 가능합니다.");
+                            }}
+                          >
+                            주문 취소
+                          </Button>
+                        </div>
                       </div>
                     </Card>
                   ))}
