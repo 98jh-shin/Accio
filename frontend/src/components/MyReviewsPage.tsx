@@ -31,6 +31,7 @@ export function MyReviewsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
+  const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
 
   const fetchReviews = useCallback(async () => {
     if (!currentUser) return;
@@ -193,6 +194,8 @@ export function MyReviewsPage() {
                   onSaveEdit={handleSaveEdit}
                   onDelete={(reviewId) => setDeletingReviewId(reviewId)}
                   onViewProduct={handleViewProduct}
+                  failedImages={failedImages}
+                  setFailedImages={setFailedImages}
                 />
               ))}
             </div>
@@ -289,6 +292,8 @@ interface ReviewCardProps {
   onSaveEdit: (reviewId: string, data: any) => void;
   onDelete: (reviewId: string) => void;
   onViewProduct: (productId: string) => void;
+  failedImages: Set<string>;
+  setFailedImages: React.Dispatch<React.SetStateAction<Set<string>>>;
 }
 
 function ReviewCard({
@@ -298,7 +303,9 @@ function ReviewCard({
   onCancelEdit,
   onSaveEdit,
   onDelete,
-  onViewProduct
+  onViewProduct,
+  failedImages,
+  setFailedImages
 }: ReviewCardProps) {
   const [rating, setRating] = useState(review.rating);
   const [hoverRating, setHoverRating] = useState(0);
@@ -604,19 +611,20 @@ function ReviewCard({
                 key={index}
                 className="relative w-20 h-20 rounded-lg border border-gray-200 overflow-hidden bg-gray-50"
               >
-                <img
-                  src={image}
-                  alt={`리뷰 이미지 ${index + 1}`}
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    const target = e.target as HTMLImageElement;
-                    target.style.display = "none";
-                    target.nextElementSibling?.classList.remove("hidden");
-                  }}
-                />
-                <div className="hidden absolute inset-0 flex items-center justify-center">
-                  <ImageIcon className="h-8 w-8 text-gray-400" />
-                </div>
+                {!failedImages.has(image) ? (
+                  <img
+                    src={image}
+                    alt={`리뷰 이미지 ${index + 1}`}
+                    className="w-full h-full object-cover"
+                    onError={() => {
+                      setFailedImages((prev) => new Set(prev).add(image));
+                    }}
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <ImageIcon className="h-8 w-8 text-gray-400" />
+                  </div>
+                )}
               </div>
             ))}
           </div>
