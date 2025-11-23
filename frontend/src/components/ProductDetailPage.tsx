@@ -165,7 +165,6 @@ export function ProductDetailPage() {
     tab: defaultTab,
     reviewIds: highlightReviewIds,
     keywords: highlightKeywords,
-    fullURL: window.location.href
   });
 
   // 하이라이트할 리뷰 ID 세트
@@ -191,20 +190,9 @@ export function ProductDetailPage() {
       ...Array.from(highlightedReviews)
     ]);
 
-    console.log("[ProductDetail] 📊 정렬 시작:", {
-      totalReviews: reviewsData.length,
-      highlightSet: Array.from(highlightSet),
-      sortOption: reviewSortOption
-    });
-
     // 하이라이트 리뷰와 일반 리뷰 분리
     const highlighted = reviewsData.filter((r) => highlightSet.has(r.reviewId));
     const normal = reviewsData.filter((r) => !highlightSet.has(r.reviewId));
-
-    console.log("[ProductDetail] 📊 리뷰 분리:", {
-      highlighted: highlighted.length,
-      normal: normal.length
-    });
 
     // 정렬 함수
     const sortFunction = (a: any, b: any) => {
@@ -236,16 +224,7 @@ export function ProductDetailPage() {
     const sortedNormal = [...normal].sort(sortFunction);
 
     // 하이라이트 리뷰를 항상 상단에 배치
-    const result = [...sortedHighlighted, ...sortedNormal];
-
-    console.log("[ProductDetail] ✅ 정렬 완료:", {
-      총리뷰수: result.length,
-      상단하이라이트: sortedHighlighted.length,
-      하단일반: sortedNormal.length,
-      첫3개ID: result.slice(0, 3).map(r => r.reviewId)
-    });
-
-    return result;
+    return [...sortedHighlighted, ...sortedNormal];
   }, [reviewsData, highlightedReviews, highlightReviewIds, reviewSortOption]);
 
   // URL 파라미터에서 리뷰 하이라이트 정보 초기화
@@ -345,7 +324,7 @@ export function ProductDetailPage() {
         const response = await getProductReviews(productId);
         setReviewsData(response.reviews);
       } catch (err) {
-        console.error("리뷰 로드 실패:", err);
+        console.error("[ProductDetail] 리뷰 로드 실패:", err);
         setReviewsData([]);
       }
     };
@@ -372,13 +351,11 @@ export function ProductDetailPage() {
           body: JSON.stringify({ productId: product.id }),
           signal: controller.signal,
         });
-
-        console.log("[Recently Viewed] 🔄 Redis에 저장됨:", product.name);
       } catch (error) {
         if (controller.signal.aborted) {
           return;
         }
-        console.error("Failed to update recently viewed:", error);
+        console.error("[ProductDetail] 최근 본 상품 저장 실패:", error);
       }
     };
 

@@ -657,10 +657,10 @@ export function AISearchPage({
         {
           const { product_id, reviewIds, keywords } = action.params;
 
-          console.log("[VIEW_REVIEWS] 🔍 받은 액션 데이터:", action.params);
+          console.log("[VIEW_REVIEWS] 액션 실행:", { product_id, reviewIds, keywords });
 
           if (!product_id) {
-            console.error("[VIEW_REVIEWS] ❌ product_id가 없습니다:", action.params);
+            console.error("[VIEW_REVIEWS] product_id 누락");
             setIsLoadingData(false);
             break;
           }
@@ -670,20 +670,16 @@ export function AISearchPage({
 
           if (reviewIds && Array.isArray(reviewIds) && reviewIds.length > 0) {
             params.set("reviewIds", reviewIds.join(","));
-            console.log("[VIEW_REVIEWS] 🎯 특정 리뷰 하이라이트:", reviewIds.length + "개");
-          } else {
-            console.log("[VIEW_REVIEWS] 📋 전체 리뷰 표시 (특정 리뷰 하이라이트 없음)");
+            console.log("[VIEW_REVIEWS] 리뷰 하이라이트:", reviewIds.length, "개");
           }
 
           if (keywords) {
             params.set("keywords", keywords);
-            console.log("[VIEW_REVIEWS] 🔍 키워드 필터:", keywords);
-          } else {
-            console.log("[VIEW_REVIEWS] 📖 키워드 필터 없음 (전체 리뷰 표시)");
+            console.log("[VIEW_REVIEWS] 키워드 필터:", keywords);
           }
 
           const finalUrl = `/product/${product_id}?${params.toString()}`;
-          console.log("[VIEW_REVIEWS] 🚀 이동할 URL:", finalUrl);
+          console.log("[VIEW_REVIEWS] 이동:", finalUrl);
 
           // 자동으로 ProductDetailPage로 이동
           navigate(finalUrl);

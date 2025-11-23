@@ -12,6 +12,7 @@ from .database import get_db
 from .models import PRODUCTS_COL, REVIEWS_COL
 from .user_router import get_current_user
 from .s3_client import s3_client
+from .utils import find_document_by_id, update_document_by_id
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +76,8 @@ class HelpfulResponse(BaseModel):
 
 
 async def get_product(db: AsyncIOMotorDatabase, product_id: str):
-    """상품 조회"""
-    return await db[PRODUCTS_COL].find_one({"_id": product_id})
+    """상품 조회 (string 및 ObjectId fallback 지원)"""
+    return await find_document_by_id(db, PRODUCTS_COL, product_id)
 
 
 async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
@@ -101,16 +102,21 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
             avg_rating = 0
             review_count = 0
 
-        # 상품 업데이트
-        await db[PRODUCTS_COL].update_one(
-            {"_id": product_id},
+        # 공통 유틸리티 함수로 업데이트 (ObjectId fallback 자동 처리)
+        success = await update_document_by_id(
+            db,
+            PRODUCTS_COL,
+            product_id,
             {"$set": {
                 "rating": round(avg_rating, 1),
                 "reviewCount": review_count
             }}
         )
 
-        logger.info(f"[Review] 상품 {product_id} 평점 업데이트: {avg_rating:.1f} ({review_count}개)")
+        if success:
+            logger.info(f"[Review] 상품 {product_id} 평점 업데이트: {avg_rating:.1f} ({review_count}개)")
+        else:
+            logger.warning(f"[Review] 상품 {product_id} 업데이트 실패 (상품 없음?)")
 
     except Exception as e:
         logger.error(f"[Review] 평점 업데이트 실패: {e}", exc_info=True)

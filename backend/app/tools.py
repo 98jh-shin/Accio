@@ -2053,8 +2053,10 @@ class ToolHandlers:
         try:
             logger.info(f"[Tool] search_reviews: product_id={product_id}, keyword={keyword}, min_rating={min_rating}")
 
-            # MongoDB에서 상품 조회
-            product = await self.db.products.find_one({"_id": product_id})
+            # MongoDB에서 상품 조회 (string 및 ObjectId fallback)
+            from .utils import find_document_by_id
+
+            product = await find_document_by_id(self.db, "products_v3", product_id)
 
             if not product:
                 return {
