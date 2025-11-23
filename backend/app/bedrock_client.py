@@ -53,7 +53,7 @@ class BedrockClient:
 
         # Rate limiting 설정
         self.last_api_call_time = 0
-        self.min_call_interval = 0.5  # Rate limiting 활성화 (Throttling 방지)
+        self.min_call_interval = 0.2  # Rate limiting 완화 (0.5 -> 0.2초로 변경)
 
         logger.info(f"✓ Bedrock Client initialized (model: {self.model_id}, region: {self.region_name})")
 
@@ -156,8 +156,13 @@ class BedrockClient:
 
                 for retry in range(max_retries):
                     try:
+                        # ⏱️ API 호출 시간 측정 시작
+                        api_start_time = time.time()
                         response = self.client.converse(**request_params)
+                        api_elapsed = (time.time() - api_start_time) * 1000  # ms
                         self.last_api_call_time = time.time()
+
+                        logger.info(f"[Bedrock] ⏱️ API 호출 시간: {api_elapsed:.0f}ms")
 
                         usage = response.get("usage", {})
                         cache_read = usage.get("cacheReadInputTokens", 0)
@@ -387,10 +392,14 @@ class BedrockClient:
                 max_retries = 3
                 retry_delay = 2.0
 
+                # ⏱️ 스트리밍 시작 시간 측정
+                stream_start_time = time.time()
+
                 for retry in range(max_retries):
                     try:
                         response_stream = self.client.converse_stream(**request_params)
                         self.last_api_call_time = time.time()
+                        logger.info(f"[Bedrock Stream] ⏱️ 스트림 연결 시간: {(time.time() - stream_start_time) * 1000:.0f}ms")
                         break
                     except ClientError as e:
                         error_code = e.response.get('Error', {}).get('Code', '')
@@ -477,6 +486,10 @@ class BedrockClient:
                             logger.warning(f"[Bedrock Stream] Failed to close stream: {e}")
 
                 # Usage 로깅
+                # ⏱️ 스트림 처리 완료 시간 측정
+                stream_elapsed = (time.time() - stream_start_time) * 1000  # ms
+                logger.info(f"[Bedrock Stream] ⏱️ 전체 스트리밍 처리 시간: {stream_elapsed:.0f}ms")
+
                 cache_read = usage_info.get("cacheReadInputTokens", 0)
                 cache_write = usage_info.get("cacheWriteInputTokens", 0)
                 input_tokens = usage_info.get("inputTokens", 0)

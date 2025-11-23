@@ -60,7 +60,10 @@ SHOPPING_TOOLS = [
     {
         "toolSpec": {
             "name": "search_products",
-            "description": "단일 상품을 검색합니다. 사용자가 특정 상품 하나를 찾고 싶을 때 사용하세요.",
+            "description": """단일 상품을 검색합니다. 사용자가 특정 상품 하나를 찾고 싶을 때 사용하세요.
+
+**제외 조건**: 사용자가 "~말고", "~제외하고" 같은 표현을 사용하면 exclude_keywords 파라미터를 사용하세요.
+- 예: "손목밴드 말고 수면 측정기" → exclude_keywords=["스마트워치", "밴드", "손목밴드", "웨어러블"]""",
             "inputSchema": {
                 "json": {
                     "type": "object",
@@ -84,6 +87,11 @@ SHOPPING_TOOLS = [
                         "limit": {
                             "type": "number",
                             "description": "최대 결과 개수 (기본: 10)"
+                        },
+                        "exclude_keywords": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "제외할 키워드 목록. 사용자가 특정 상품 유형을 제외하길 원할 때 사용 (예: '손목밴드 제외')"
                         }
                     },
                     "required": ["query"]
@@ -314,7 +322,13 @@ SHOPPING_TOOLS = [
     {
         "toolSpec": {
             "name": "semantic_search",
-            "description": "의미 기반 검색으로 상품을 찾습니다. **다음과 같은 경우에 반드시 사용하세요**: (1) '비슷한 제품', '유사한 상품', '추천' 같은 요청, (2) '편안한 집에서 입는 옷', '여름에 시원한 음료' 같은 의미적 표현, (3) 이전 대화에서 언급된 상품과 비슷한 제품 찾기. 키워드 검색(search_products)보다 의미적 유사성 기반으로 더 정확한 추천이 가능합니다.",
+            "description": """의미 기반 검색으로 상품을 찾습니다. **다음과 같은 경우에 반드시 사용하세요**:
+(1) '비슷한 제품', '유사한 상품', '추천' 같은 요청
+(2) '편안한 집에서 입는 옷', '여름에 시원한 음료' 같은 의미적 표현
+(3) **제외 조건이 있는 복잡한 요청** (예: '손목밴드 말고 수면 측정기', '자전거 말고 다른 운동기구')
+(4) 이전 대화에서 언급된 상품과 비슷한 제품 찾기
+
+키워드 검색(search_products)보다 의미적 유사성 기반으로 더 정확한 추천이 가능합니다.""",
             "inputSchema": {
                 "json": {
                     "type": "object",
@@ -338,6 +352,11 @@ SHOPPING_TOOLS = [
                         "limit": {
                             "type": "number",
                             "description": "최대 결과 개수 (기본: 10)"
+                        },
+                        "exclude_keywords": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "제외할 키워드 목록. 사용자가 특정 상품 유형을 제외하길 원할 때 사용 (예: '손목밴드 제외')"
                         }
                     },
                     "required": ["query"]
@@ -517,6 +536,7 @@ class BedrockEmbeddingService:
 
     def create_embedding(self, text: str) -> Optional[List[float]]:
         """텍스트를 벡터로 변환"""
+        import time
         try:
             # 텍스트 길이 제한
             if len(text) > self.max_text_length:
@@ -527,17 +547,21 @@ class BedrockEmbeddingService:
                 "inputText": text
             })
 
+            # ⏱️ 임베딩 생성 시간 측정
+            embedding_start = time.time()
             response = self.bedrock.invoke_model(
                 body=body,
                 modelId=self.model_id,
                 accept='application/json',
                 contentType='application/json'
             )
+            embedding_elapsed = (time.time() - embedding_start) * 1000  # ms
 
             response_body = json.loads(response['body'].read())
             embedding = response_body.get('embedding')
 
             if embedding and len(embedding) == self.embedding_dimension:
+                logger.info(f"[Tools] ⏱️ 임베딩 생성 시간: {embedding_elapsed:.0f}ms ('{text[:50]}...')")
                 return embedding
             else:
                 logger.error(
@@ -628,12 +652,52 @@ def expand_keyword_with_synonyms(keyword: str) -> List[str]:
 class ToolHandlers:
     """쇼핑몰 Tool 실행 핸들러"""
 
-    def __init__(self, db: AsyncIOMotorDatabase, es: AsyncElasticsearch, redis_client=None, user_id: str = None, conversation_id: str = None):
+    def __init__(self, db: AsyncIOMotorDatabase, es: AsyncElasticsearch, redis_client=None, user_id: str = None, conversation_id: str = None, route_info: Dict[str, Any] = None, bedrock_client=None):
         self.db = db
         self.es = es
         self.redis_client = redis_client
         self.user_id = user_id
         self.conversation_id = conversation_id
+        self.route_info = route_info or {}  # Router LLM 결과 (category, tool, queries)
+        self.bedrock_client = bedrock_client  # LLM Reranking용
+
+        # 브랜드명 한영 매핑 (검색 정확도 개선)
+        self.brand_mapping = {
+            "리복": "reebok",
+            "나이키": "nike",
+            "아디다스": "adidas",
+            "퓨마": "puma",
+            "뉴발란스": "newbalance new balance",
+            "컨버스": "converse",
+            "반스": "vans",
+            "휠라": "fila",
+            "언더아머": "underarmour under armour",
+            "아식스": "asics",
+            "샤넬": "chanel",
+            "구찌": "gucci",
+            "루이비통": "louis vuitton lv",
+            "프라다": "prada",
+            "에르메스": "hermes",
+            "버버리": "burberry",
+            "삼성": "samsung",
+            "엘지": "lg",
+            "애플": "apple",
+            "소니": "sony",
+        }
+
+    def _expand_brand_query(self, query: str) -> str:
+        """브랜드명 한영 변환하여 쿼리 확장"""
+        query_lower = query.lower().strip()
+
+        # 브랜드명이 포함되어 있으면 영문명 추가
+        for kor, eng in self.brand_mapping.items():
+            if kor in query_lower:
+                # "리복 신발" → "리복 reebok 신발"
+                query = query.replace(kor, f"{kor} {eng}")
+                logger.info(f"[Search] 브랜드 확장: '{query_lower}' → '{query}'")
+                break
+
+        return query
 
     async def search_products(
         self,
@@ -642,11 +706,16 @@ class ToolHandlers:
         min_price: Optional[float] = None,
         max_price: Optional[float] = None,
         limit: int = 40,
+        exclude_keywords: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """상품 검색 Tool (일반 검색과 동일한 로직)"""
         try:
+            # 브랜드명 한영 변환 (검색 정확도 개선)
+            original_query = query
+            query = self._expand_brand_query(query)
+
             logger.info(
-                f"[Tool] search_products: query={query}, category={category}")
+                f"[Tool] search_products: query={query}, category={category}, exclude={exclude_keywords}")
 
             # 필터 구성
             filter_clauses = []
@@ -657,55 +726,82 @@ class ToolHandlers:
             filter_clauses.append(
                 {"range": {"numericPrice": {"gte": price_min, "lte": price_max}}})
 
-            # 카테고리 필터
+            # 카테고리 필터 (Router가 판단한 카테고리로 필터링)
             if category:
-                filter_clauses.append({"term": {"category1": category}})
+                # Router 카테고리 → Elasticsearch 카테고리 매핑
+                category_mapping = {
+                    "가구/인테리어": ["가구/인테리어"],
+                    "디지털/가전": ["디지털/가전"],
+                    "생활/건강": ["생활/건강"],
+                    "스포츠/레저": ["스포츠/레저"],
+                    "식품": ["식품"],
+                    "여가/생활편의": ["여가/생활편의"],
+                    "출산/육아": ["출산/육아"],
+                    "패션의류": ["패션의류"],
+                    "패션잡화": ["패션잡화"],
+                    "화장품/미용": ["화장품/미용"]
+                }
+
+                allowed_cats = category_mapping.get(category, [category])  # 매핑이 없으면 그대로 사용
+                if allowed_cats:
+                    filter_clauses.append({
+                        "terms": {"category1": allowed_cats}
+                    })
+                    logger.info(f"[Tool] search_products: Category filter applied: {allowed_cats}")
 
             # must 쿼리 구성 (product_router.py와 동일)
             must_queries = []
 
             if query:
+                # 짧은 쿼리(브랜드명, 짧은 상품명)는 fuzziness 제한
+                query_length = len(query.replace(' ', ''))  # 공백 제외 길이
+
+                # Fuzziness 설정: 짧은 쿼리는 정확 매칭 우선
+                if query_length <= 2:
+                    fuzziness = "0"  # 2글자 이하: 정확 매칭만
+                    prefix_length = 0
+                elif query_length <= 4:
+                    fuzziness = "0"  # 4글자 이하: 정확 매칭만 (리복, 나이키 등)
+                    prefix_length = 2
+                else:
+                    fuzziness = "1"  # 5글자 이상: 1글자 오타 허용
+                    prefix_length = 2
+
                 # 검색어의 모든 단어가 반드시 포함되어야 함 (필수 조건)
                 must_queries.append({
                     "bool": {
                         "should": [
-                            # 1) 정확한 매칭 (cross_fields)
+                            # 1) 정확한 매칭 (cross_fields) - 가장 높은 점수
                             {
                                 "multi_match": {
                                     "query": query,
                                     "fields": [
-                                        "category1^6",
-                                        "category2^6",
-                                        "category3^6",
-                                        "category4^6",
-                                        "tags^3",
-                                        "title.nori^2",
-                                        "title.ngram^1",
-                                        "summary^1",
-                                        "brand^1"
+                                        "title^10",      # 제목 정확 매칭 최우선
+                                        "brand^8",       # 브랜드 정확 매칭 중요
+                                        "tags^6",
+                                        "category1^5",
+                                        "category2^5",
+                                        "category3^5",
+                                        "category4^5",
+                                        "title.nori^3",
+                                        "summary^1"
                                     ],
                                     "operator": "and",
                                     "type": "cross_fields",
                                 }
                             },
-                            # 2) 오타 허용 매칭 (best_fields + fuzziness)
+                            # 2) 오타 허용 매칭 (best_fields + fuzziness) - 낮은 점수
                             {
                                 "multi_match": {
                                     "query": query,
                                     "fields": [
-                                        "category1^6",
-                                        "category2^6",
-                                        "category3^6",
-                                        "category4^6",
-                                        "tags^3",
                                         "title.nori^2",
-                                        "summary^1",
-                                        "brand^1"
+                                        "summary^1"
                                     ],
                                     "operator": "and",
                                     "type": "best_fields",
-                                    "fuzziness": "AUTO",
-                                    "prefix_length": 1,
+                                    "fuzziness": fuzziness,
+                                    "prefix_length": prefix_length,
                                 }
                             }
                         ],
@@ -761,6 +857,20 @@ class ToolHandlers:
                 bool_query["must"] = must_queries
             else:
                 bool_query["must"] = [{"match_all": {}}]
+
+            # Exclude 조건 추가 (must_not)
+            if exclude_keywords:
+                must_not_queries = []
+                for keyword in exclude_keywords:
+                    must_not_queries.append({
+                        "multi_match": {
+                            "query": keyword,
+                            "fields": ["title^3", "tags^2", "category3", "summary"],
+                            "type": "best_fields"
+                        }
+                    })
+                bool_query["must_not"] = must_not_queries
+                logger.info(f"[Tool] search_products: Excluding {len(exclude_keywords)} keywords")
 
             # function_score로 인기도 반영
             query_body = {
@@ -959,56 +1069,92 @@ class ToolHandlers:
             return {"error": str(e), "items": [], "total": 0}
 
     async def multi_search_products(self, queries: List[str], main_query: str) -> Dict[str, Any]:
-        """다중 상품 검색 Tool (MULTISEARCH용)"""
+        """다중 상품 검색 Tool + LLM 리랭킹 (MULTISEARCH용)"""
         try:
             logger.info(
                 f"[Tool] multi_search_products: queries={queries}, main_query={main_query}")
 
-            results = {}
-            recommended_products = []  # 각 카테고리의 첫 번째 상품
+            # Router가 판단한 카테고리 가져오기
+            category = self.route_info.get("category")
+            logger.info(f"[Tool] multi_search_products: Using category filter: {category}")
 
-            # 병렬 검색 실행 (asyncio.gather 사용)
+            results = {}
+            recommended_products = []  # 각 카테고리의 LLM 1등 상품
+
+            # 1단계: 병렬 검색 실행 (100개씩, 카테고리 필터 적용)
             search_tasks = [
-                self.search_products(query=query, limit=50)
-                for query in queries[:10]    # 최대 5개까지만
+                self.search_products(query=query, category=category, limit=100)
+                for query in queries[:10]
             ]
             search_results = await asyncio.gather(*search_tasks)
 
-            for query, search_result in zip(queries[:10], search_results):
+            # 2단계: 각 쿼리별로 LLM 리랭킹 수행
+            for idx, (query, search_result) in enumerate(zip(queries[:10], search_results)):
                 # 에러 체크
                 if "error" in search_result:
                     logger.warning(
                         f"[Tool] multi_search_products: {query} → ERROR: {search_result['error']}")
-                    results[query] = []
+                    results[query] = {
+                        "ranked_top5": [],
+                        "all_products": [],
+                        "total": 0
+                    }
                     continue
 
-                products = search_result.get("products", [])
-                results[query] = products
+                all_products = search_result.get("products", [])
+                logger.info(f"[Tool] multi_search_products: {query} → {len(all_products)} products found")
 
-                # 첫 번째 상품을 추천 상품으로 저장
-                if products:
-                    first_product = products[0]
-                    product_info = {
-                        "product_id": first_product.get("id"),
-                        "name": first_product.get("name"),
-                        "price": first_product.get("price"),
-                        "image": first_product.get("image"),
-                        "category": query
-                    }
-                    recommended_products.append(product_info)
+                # QueryEnhancer에서 exclude_keywords 가져오기
+                exclude_keywords = []
+                enhanced_queries = self.route_info.get("enhanced_queries", [])
+                if idx < len(enhanced_queries):
+                    exclude_keywords = enhanced_queries[idx].get("exclude_keywords", [])
+
+                # 3단계: LLM 리랭킹 (100개 → Top 5)
+                ranked_top5 = await self._llm_rerank_single_query(
+                    query=query,
+                    products=all_products,
+                    main_query=main_query,
+                    category=category,
+                    top_k=5,
+                    exclude_keywords=exclude_keywords
+                )
+
+                # 4단계: 결과 구조 구성
+                results[query] = {
+                    "ranked_top5": ranked_top5,
+                    "all_products": all_products,
+                    "total": len(all_products)
+                }
+
+                # 5단계: LLM 1등을 추천 상품으로 저장
+                if ranked_top5:
+                    first_product = ranked_top5[0]
+                    recommended_products.append({
+                        "category": query,
+                        "product": {
+                            "id": first_product.get("id"),
+                            "name": first_product.get("name"),
+                            "price": first_product.get("price"),
+                            "image": first_product.get("image"),
+                            "brand": first_product.get("brand", ""),
+                            "rating": first_product.get("rating", 0),
+                            "reviewCount": first_product.get("reviewCount", 0),
+                            "llm_reason": first_product.get("llm_reason", "")
+                        }
+                    })
                     logger.info(
-                        f"[Tool] multi_search_products: Saved product '{product_info['name']}' with price {product_info['price']}")
+                        f"[Tool] multi_search_products: Top product for {query}: '{first_product.get('name')}'")
 
-                logger.info(
-                    f"[Tool] multi_search_products: {query} → {len(products)} products")
-
-            # Redis에 추천 상품 저장 (user_id와 conversation_id가 있을 때만)
+            # Redis에 추천 상품 저장 (각 재료별 1등)
             if self.redis_client and self.user_id and self.conversation_id and recommended_products:
                 try:
+                    # 추천 상품만 저장 (프론트 최상단 표시용)
+                    products_for_redis = [item["product"] for item in recommended_products]
                     await self.redis_client.set_recommended_products(
                         self.user_id,
                         self.conversation_id,
-                        recommended_products
+                        products_for_redis
                     )
                     logger.info(
                         f"[Tool] multi_search_products: Saved {len(recommended_products)} recommended products to Redis")
@@ -1016,37 +1162,224 @@ class ToolHandlers:
                     logger.error(
                         f"[Tool] multi_search_products: Failed to save to Redis: {redis_error}")
 
-            # Redis에 전체 검색 결과 저장 (번호 선택 담기용)
-            if self.redis_client and self.user_id and self.conversation_id:
+            # Redis에 전체 검색 결과 저장 (탭별 무한 스크롤용)
+            if self.redis_client and self.user_id and self.conversation_id and results:
                 try:
-                    # 모든 카테고리의 상품을 하나의 리스트로 합치기
-                    all_products = []
-                    for query_products in results.values():
-                        all_products.extend(query_products)
+                    # 모든 카테고리의 Top 5 상품을 하나의 리스트로 합치기 (번호 선택 담기용)
+                    all_ranked_products = []
+                    for query_data in results.values():
+                        all_ranked_products.extend(query_data.get("ranked_top5", []))
 
-                    if all_products:
+                    if all_ranked_products:
                         await self.redis_client.set_recent_search_results(
                             self.user_id,
                             self.conversation_id,
-                            all_products
+                            all_ranked_products
                         )
                         logger.info(
-                            f"[Tool] multi_search_products: Saved {len(all_products)} total products to Redis")
+                            f"[Tool] multi_search_products: Saved {len(all_ranked_products)} ranked products to Redis")
                 except Exception as redis_error:
                     logger.error(
-                        f"[Tool] multi_search_products: 전체 결과 Redis 저장 실패: {redis_error}")
+                        f"[Tool] multi_search_products: Redis 저장 실패: {redis_error}")
 
             return {
-                "results": results,  # {"김치": [...], "돼지고기": [...]}
+                "recommended_products": recommended_products,  # 각 재료별 LLM 1등
+                "results": results,  # 탭별 데이터 {"김치": {ranked_top5, all_products, total}}
                 "queries": queries,
-                "main_query": main_query,
-                "recommended_count": len(recommended_products)
+                "main_query": main_query
             }
 
         except Exception as e:
             logger.error(
                 f"[Tool] multi_search_products error: {e}", exc_info=True)
             return {"error": str(e), "results": {}, "queries": queries}
+
+    async def _llm_rerank_single_query(
+        self,
+        query: str,
+        products: List[Dict[str, Any]],
+        main_query: str,
+        category: str,
+        top_k: int = 5,
+        exclude_keywords: Optional[List[str]] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        LLM을 사용하여 검색 결과를 리랭킹합니다.
+
+        Args:
+            query: 개별 검색 쿼리 (예: "배추김치")
+            products: 검색된 상품 리스트 (100개)
+            main_query: 사용자의 원래 요청 (예: "김치찌개 재료")
+            category: 카테고리 (예: "식품")
+            top_k: 상위 몇 개를 선택할지 (기본 5)
+
+        Returns:
+            LLM이 선택한 top_k 상품 리스트 (llm_reason 포함)
+        """
+        try:
+            if not products:
+                return []
+
+            # 상품 수가 top_k보다 적으면 전체 반환
+            if len(products) <= top_k:
+                logger.info(f"[LLM Rerank] Products count ({len(products)}) <= {top_k}, returning all")
+                for product in products:
+                    product["llm_reason"] = "검색 결과가 적어 모두 포함"
+                return products
+
+            # LLM 리랭킹을 위한 프롬프트 구성
+            product_list = []
+            for idx, product in enumerate(products[:50], 1):  # 최대 50개만 LLM에 전달
+                product_info = f"{idx}. {product.get('name', 'Unknown')}"
+                if product.get('brand'):
+                    product_info += f" ({product['brand']})"
+                if product.get('price'):
+                    product_info += f" - {product['price']:,}원"
+                if product.get('rating'):
+                    product_info += f" - 평점 {product['rating']}"
+                product_list.append(product_info)
+
+            products_text = "\n".join(product_list)
+
+            # 카테고리별 선택 기준 힌트
+            category_hints = {
+                "식품": "신선도, 원산지, 브랜드 신뢰도, 가격 대비 품질을 고려하세요. 특히 요리에 적합한 재료인지 판단하세요.",
+                "가구/인테리어": "디자인, 내구성, 공간 활용성, 가격을 고려하세요.",
+                "디지털/가전": "성능, 기능, 브랜드 신뢰도, A/S, 가격을 고려하세요.",
+                "패션의류": "스타일, 소재, 브랜드, 가격을 고려하세요.",
+                "출산/육아": "안전성, 인증 여부, 연령 적합성, 실용성을 고려하세요.",
+            }
+
+            hint = category_hints.get(category, "품질, 가격, 브랜드, 사용자 평가를 고려하세요.")
+
+            # Exclude 조건 추가
+            exclude_instruction = ""
+            if exclude_keywords:
+                exclude_str = ", ".join(exclude_keywords)
+                exclude_instruction = f"""
+**중요 - 제외 조건**:
+다음 키워드와 관련된 상품은 절대 선택하지 마세요: {exclude_str}
+예: "손목밴드"를 제외하라면 스마트워치, 웨어러블 밴드 등은 선택하지 않습니다.
+"""
+
+            rerank_prompt = f"""
+사용자의 원래 요청: "{main_query}"
+현재 검색 키워드: "{query}"
+카테고리: {category}
+{exclude_instruction}
+다음 상품 목록에서 사용자의 원래 요청 "{main_query}"에 가장 적합한 상위 {top_k}개를 선택하세요.
+
+선택 기준: {hint}
+
+상품 목록:
+{products_text}
+
+다음 JSON 형식으로 응답하세요:
+{{
+    "selected": [
+        {{
+            "index": 1,
+            "reason": "김치찌개에 가장 적합한 신김치로, 발효도가 적절함"
+        }},
+        {{
+            "index": 3,
+            "reason": "국산 돼지고기 목살로 김치찌개에 적합한 부위"
+        }}
+    ]
+}}
+
+**중요 규칙**:
+- 반드시 {top_k}개를 선택하세요
+- index는 위 목록의 번호를 사용하세요 (1부터 시작)
+- reason은 한 줄로 작성하세요 (줄바꿈 금지)
+- reason에 따옴표나 특수문자는 사용하지 마세요
+- 반드시 유효한 JSON 형식으로 응답하세요
+"""
+
+            # LLM 호출
+            import asyncio
+            response = await asyncio.to_thread(
+                self.bedrock_client.client.converse,
+                modelId=self.bedrock_client.model_id,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [{"text": rerank_prompt}]
+                    }
+                ],
+                inferenceConfig={
+                    "maxTokens": 500,
+                    "temperature": 0,
+                }
+            )
+
+            # 응답 파싱
+            result_text = response['output']['message']['content'][0]['text']
+
+            # JSON 추출 (여러 방법 시도)
+            import json
+            import re
+
+            # 1. 코드 블록 제거
+            if "```json" in result_text:
+                result_text = result_text.split("```json")[1].split("```")[0].strip()
+            elif "```" in result_text:
+                result_text = result_text.split("```")[1].split("```")[0].strip()
+
+            # 2. JSON 객체 추출 (정규식)
+            json_match = re.search(r'\{[\s\S]*\}', result_text)
+            if json_match:
+                result_text = json_match.group(0)
+
+            # 3. JSON 파싱 (여러 방법 시도)
+            rerank_result = None
+            try:
+                rerank_result = json.loads(result_text)
+            except json.JSONDecodeError as je:
+                # JSON 복구 시도: 일반적인 문제 수정
+                logger.warning(f"[LLM Rerank] JSON parsing failed, attempting recovery: {je}")
+
+                # 방법 1: 마지막 불완전한 항목 제거
+                try:
+                    # 마지막 { 이후 내용 제거
+                    last_complete = result_text.rfind('}')
+                    if last_complete > 0:
+                        # 배열 닫기 추가
+                        cleaned = result_text[:last_complete+1]
+                        if '"selected"' in cleaned and not cleaned.strip().endswith('}'):
+                            cleaned += ']}'
+                        rerank_result = json.loads(cleaned)
+                        logger.info(f"[LLM Rerank] JSON recovery successful")
+                except:
+                    pass
+
+                # 방법 2: 실패 시 fallback
+                if not rerank_result:
+                    raise je  # 원래 에러 발생시켜 fallback 처리
+
+            selected_items = rerank_result.get("selected", [])
+
+            # 선택된 상품들 추출
+            ranked_products = []
+            for item in selected_items[:top_k]:
+                idx = item["index"] - 1  # 0-indexed로 변환
+                if 0 <= idx < len(products[:50]):
+                    product = products[idx].copy()
+                    product["llm_reason"] = item["reason"]
+                    product["llm_rank"] = len(ranked_products) + 1
+                    ranked_products.append(product)
+
+            logger.info(f"[LLM Rerank] Selected {len(ranked_products)} products for '{query}'")
+            return ranked_products
+
+        except Exception as e:
+            logger.error(f"[LLM Rerank] Error: {e}", exc_info=True)
+            # 에러 시 원본의 상위 top_k개 반환
+            logger.info(f"[LLM Rerank] Falling back to first {top_k} products")
+            fallback = products[:top_k].copy()
+            for product in fallback:
+                product["llm_reason"] = "리랭킹 실패로 기본 순위 사용"
+            return fallback
 
     @requires_authentication
     async def search_orders_by_product(
@@ -1528,12 +1861,13 @@ class ToolHandlers:
         category: Optional[str] = None,
         min_price: Optional[float] = None,
         max_price: Optional[float] = None,
-        limit: int = 10
+        limit: int = 10,
+        exclude_keywords: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """의미 기반 검색 Tool (벡터 검색)"""
         try:
             logger.info(
-                f"[Tool] semantic_search: query={query}, category={category}")
+                f"[Tool] semantic_search: query={query}, category={category}, exclude={exclude_keywords}")
 
             # 1. 쿼리 텍스트 임베딩 생성
             query_embedding = await run_in_threadpool(
@@ -1565,6 +1899,18 @@ class ToolHandlers:
                     price_filter["range"]["price"]["lte"] = max_price
                 filters.append(price_filter)
 
+            # Exclude 조건 구성 (must_not)
+            must_not_queries = []
+            if exclude_keywords:
+                for keyword in exclude_keywords:
+                    must_not_queries.append({
+                        "multi_match": {
+                            "query": keyword,
+                            "fields": ["title", "tags", "category3", "summary"]
+                        }
+                    })
+                logger.info(f"[Tool] semantic_search: Excluding {len(exclude_keywords)} keywords")
+
             # 3. KNN 벡터 검색 쿼리 구성
             knn_query = {
                 "field": "embedding",
@@ -1573,8 +1919,14 @@ class ToolHandlers:
                 "num_candidates": min(limit * 4, 200)
             }
 
-            if filters:
-                knn_query["filter"] = {"bool": {"filter": filters}}
+            # Bool filter 구성 (filter + must_not)
+            if filters or must_not_queries:
+                bool_filter = {}
+                if filters:
+                    bool_filter["filter"] = filters
+                if must_not_queries:
+                    bool_filter["must_not"] = must_not_queries
+                knn_query["filter"] = {"bool": bool_filter}
 
             # 4. Elasticsearch 검색 실행
             search_body = {
