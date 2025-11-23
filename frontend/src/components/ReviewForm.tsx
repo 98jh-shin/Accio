@@ -55,7 +55,17 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
       setContent("");
       setImages([]);
     } catch (err: any) {
-      setError(err.response?.data?.detail || "리뷰 작성에 실패했습니다.");
+      // Pydantic validation error는 detail이 배열일 수 있음
+      const errorDetail = err.response?.data?.detail;
+      if (Array.isArray(errorDetail)) {
+        // 배열인 경우 각 에러의 msg를 추출해서 문자열로 변환
+        const errorMessages = errorDetail.map((e: any) => e.msg || String(e)).join(", ");
+        setError(errorMessages || "리뷰 작성에 실패했습니다.");
+      } else if (typeof errorDetail === "string") {
+        setError(errorDetail);
+      } else {
+        setError("리뷰 작성에 실패했습니다.");
+      }
     } finally {
       setIsSubmitting(false);
     }

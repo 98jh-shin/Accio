@@ -224,22 +224,27 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
     # 현재 상품 정보 조회 (필요 시)
     current_product_info = None
     if chat_request.current_product_id:
+        logger.info(f"[Chat Stream] 🔍 Received current_product_id: {chat_request.current_product_id}")
         try:
             from bson import ObjectId
             product = await db.products.find_one({"_id": ObjectId(chat_request.current_product_id)})
             if product:
                 current_product_info = {
                     "id": str(product["_id"]),
-                    "name": product.get("name", ""),
+                    "name": product.get("title", ""),  # MongoDB의 필드명은 'title'
                     "brand": product.get("brand", ""),
                     "category": product.get("category", ""),
-                    "price": product.get("price", 0),
+                    "price": product.get("numericPrice", 0),  # 가격도 numericPrice 사용
                     "rating": product.get("rating", 0),
                     "reviewCount": len(product.get("reviews", []))
                 }
-                logger.info(f"[Chat Stream] Current product: {current_product_info['name']}")
+                logger.info(f"[Chat Stream] ✅ Current product found: {current_product_info['name']} (ID: {current_product_info['id']})")
+            else:
+                logger.warning(f"[Chat Stream] ⚠️ Product not found in DB: {chat_request.current_product_id}")
         except Exception as e:
-            logger.warning(f"[Chat Stream] Failed to load current product: {e}")
+            logger.error(f"[Chat Stream] ❌ Failed to load current product: {e}", exc_info=True)
+    else:
+        logger.info("[Chat Stream] ℹ️ No current_product_id provided")
 
     # System Prompt
     from datetime import datetime
@@ -262,7 +267,8 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
 - 인증 상태: {"✓ 로그인됨" if user_id else "✗ 게스트 (비로그인)"}
 - 오늘 날짜: {current_date.strftime('%Y년 %m월 %d일')} ({current_year}년)
 * '작년', '이번 주말' 등의 표현은 위 날짜를 기준으로 계산하세요.
-{"- 현재 보고 있는 상품: " + current_product_info['name'] + " (ID: " + current_product_info['id'] + ", 카테고리: " + current_product_info['category'] + ", 브랜드: " + current_product_info['brand'] + ", 리뷰: " + str(current_product_info['reviewCount']) + "개)" if current_product_info else ""}
+{"- 현재 보고 있는 상품: " + current_product_info['name'] + " (카테고리: " + current_product_info['category'] + ", 브랜드: " + current_product_info['brand'] + ")" if current_product_info else ""}
+{"- **현재 상품 ID (Tool 사용 시 필수)**: " + current_product_info['id'] + " - 이 ID는 search_reviews 등의 Tool에서 product_id 파라미터로 사용하세요. (사용자에게는 ID를 언급하지 마세요)" if current_product_info else ""}
 
 # Response Guidelines
 1. **Tone:** 친절하고 전문적임. 마크다운(**) 사용 금지. 숫자, 하이픈(-), 이모티콘만 사용.
@@ -369,14 +375,14 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
 7. **"이 신발 등산 리뷰 보여줘"**
    -> search_reviews(product_id="현재 상품 ID", keyword="등산")
    -> (Tool 결과: 3개 리뷰, 평균 4.3점, 긍정 2개, 부정 0개)
-   -> 응답: "등산 관련 리뷰 3개를 분석했습니다. (평균 평점 4.3점) 대부분 접지력과 내구성이 뛰어나다고 평가하며, 특히 바위 지대에서도 안정적이라는 의견이 많습니다. 무게가 다소 무겁다는 언급은 있지만, 전반적으로 등산용으로 추천한다는 평가입니다. 리뷰 탭으로 이동하여 자세한 내용을 확인하실 수 있습니다."
+   -> 응답: "등산 관련 리뷰를 분석했습니다. (평균 평점 4.3점) 대부분 접지력과 내구성이 뛰어나다고 평가하며, 특히 바위 지대에서도 안정적이라는 의견이 많습니다. 무게가 다소 무겁다는 언급은 있지만, 전반적으로 등산용으로 추천한다는 평가입니다. 리뷰 탭으로 이동하여 자세한 내용을 확인하실 수 있습니다."
 
 8. **"두번째 상품 리뷰 어때?"**
    -> get_product_from_search(index=1)
    -> (상품 ID 획득)
    -> search_reviews(product_id="획득한 상품 ID")
    -> (Tool 결과 분석 후 요약)
-   -> 응답: "[상품명]의 리뷰 152개를 분석했습니다. (평균 평점 4.1점) 디자인과 착용감이 좋다는 의견이 많지만, 내구성에 대한 우려가 일부 있습니다..."
+   -> 응답: "[상품명]의 리뷰를 분석했습니다. (평균 평점 4.1점) 디자인과 착용감이 좋다는 의견이 많지만, 내구성에 대한 우려가 일부 있습니다..."
 
 # Final Instruction
 사용자의 입력을 처리하고 Tool을 호출하거나 답변하세요.
@@ -722,7 +728,12 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                         }
 
                         # 검색/추천 결과 액션 전체를 최신 결과 캐시에 저장 (검색/멀티검색 모두 커버)
-                        if user_id:
+                        # 단, 네비게이션 액션(VIEW_REVIEWS, VIEW_CLAIM_HISTORY 등)은 제외
+                        # 복원 시 원치 않는 페이지 이동을 방지하기 위함
+                        action_type = immediate_action.get("type")
+                        excluded_types = {"VIEW_REVIEWS", "VIEW_CLAIM_HISTORY"}
+
+                        if user_id and action_type not in excluded_types:
                             try:
                                 await redis_client.set_latest_results(user_id, conv_id, immediate_action)
                             except Exception as e:
@@ -965,14 +976,14 @@ async def chat(http_request: Request, chat_request: ChatRequest):
 7. **"이 신발 등산 리뷰 보여줘"**
    -> search_reviews(product_id="현재 상품 ID", keyword="등산")
    -> (Tool 결과: 3개 리뷰, 평균 4.3점, 긍정 2개, 부정 0개)
-   -> 응답: "등산 관련 리뷰 3개를 분석했습니다. (평균 평점 4.3점) 대부분 접지력과 내구성이 뛰어나다고 평가하며, 특히 바위 지대에서도 안정적이라는 의견이 많습니다. 무게가 다소 무겁다는 언급은 있지만, 전반적으로 등산용으로 추천한다는 평가입니다. 리뷰 탭으로 이동하여 자세한 내용을 확인하실 수 있습니다."
+   -> 응답: "등산 관련 리뷰를 분석했습니다. (평균 평점 4.3점) 대부분 접지력과 내구성이 뛰어나다고 평가하며, 특히 바위 지대에서도 안정적이라는 의견이 많습니다. 무게가 다소 무겁다는 언급은 있지만, 전반적으로 등산용으로 추천한다는 평가입니다. 리뷰 탭으로 이동하여 자세한 내용을 확인하실 수 있습니다."
 
 8. **"두번째 상품 리뷰 어때?"**
    -> get_product_from_search(index=1)
    -> (상품 ID 획득)
    -> search_reviews(product_id="획득한 상품 ID")
    -> (Tool 결과 분석 후 요약)
-   -> 응답: "[상품명]의 리뷰 152개를 분석했습니다. (평균 평점 4.1점) 디자인과 착용감이 좋다는 의견이 많지만, 내구성에 대한 우려가 일부 있습니다..."
+   -> 응답: "[상품명]의 리뷰를 분석했습니다. (평균 평점 4.1점) 디자인과 착용감이 좋다는 의견이 많지만, 내구성에 대한 우려가 일부 있습니다..."
 
 # Final Instruction
 사용자의 입력을 처리하고 Tool을 호출하거나 답변하세요.

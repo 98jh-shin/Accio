@@ -37,6 +37,7 @@ import Lottie from "lottie-react";
 import main2Animation from "../assets/main2.json";
 import ai_main1Animation from "../assets/ai_main1.json";
 import lastAnimation from "../assets/last.json";
+import axios from "axios";
 import "./AiSearchPage.css";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
@@ -463,10 +464,10 @@ export function AISearchPage({
   };
 
   // Action 처리 함수
-  const handleAction = (action: any) => {
+  const handleAction = (action: any, isRestoringMode: boolean = false) => {
     if (!action || !action.type) return;
 
-    console.log("Action received:", action);
+    console.log("Action received:", action, "복원 모드:", isRestoringMode);
 
     switch (action.type) {
       case "SEARCH":
@@ -680,6 +681,13 @@ export function AISearchPage({
 
           const finalUrl = `/product/${product_id}?${params.toString()}`;
           console.log("[VIEW_REVIEWS] 이동:", finalUrl);
+
+          // 복원 모드일 때는 navigate 스킵 (원치 않는 페이지 이동 방지)
+          if (isRestoringMode) {
+            console.log("[VIEW_REVIEWS] ⏸️ 복원 모드 - 페이지 이동 스킵");
+            setIsLoadingData(false);
+            break;
+          }
 
           // 자동으로 ProductDetailPage로 이동
           navigate(finalUrl);
@@ -1059,28 +1067,29 @@ export function AISearchPage({
       setIsRestoringState(true);
       try {
         const [historyRes, resultsRes] = await Promise.all([
-          fetch(`${API_URL}/api/chat/history/latest`, {
-            credentials: "include",
+          axios.get(`${API_URL}/api/chat/history/latest`, {
+            withCredentials: true,
           }),
-          fetch(`${API_URL}/api/chat/latest_results`, {
-            credentials: "include",
+          axios.get(`${API_URL}/api/chat/latest_results`, {
+            withCredentials: true,
           }),
         ]);
 
-        if (historyRes.ok) {
-          const data = await historyRes.json();
-          if (data.messages?.length) {
-            setMessages(data.messages);
-            if (data.conversation_id) setConversationId(data.conversation_id);
-          }
+        // axios는 자동으로 2xx 외의 상태 코드는 에러를 던지고
+        // 401 에러는 App.tsx의 인터셉터가 자동으로 처리합니다
+        const historyData = historyRes.data;
+        if (historyData.messages?.length) {
+          setMessages(historyData.messages);
+          if (historyData.conversation_id) setConversationId(historyData.conversation_id);
         }
 
-        if (withResults && resultsRes.ok) {
-          const data = await resultsRes.json();
-          if (data.payload) {
-            handleAction(data.payload);
-          } else if (data.products?.length) {
-            setProducts(data.products);
+        if (withResults) {
+          const resultsData = resultsRes.data;
+          if (resultsData.payload) {
+            // 복원 모드로 handleAction 호출 (원치 않는 페이지 이동 방지)
+            handleAction(resultsData.payload, true);
+          } else if (resultsData.products?.length) {
+            setProducts(resultsData.products);
             if (contentType === "idle") {
               setContentType("products");
             }
@@ -1187,6 +1196,44 @@ export function AISearchPage({
 
   // 새 검색 경로로 진입했는지 표시 (헤더에서 query 전달 시 true)
   const ignoreAutoRestoreRef = useRef(false);
+
+  // currentUser가 변경될 때 (로그인/로그아웃) state 초기화
+  const prevUserIdRef = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const prevUserId = prevUserIdRef.current;
+    const currentUserId = currentUser?.id ?? null;
+
+    // 첫 마운트는 스킵
+    if (prevUserId === undefined) {
+      prevUserIdRef.current = currentUserId;
+      return;
+    }
+
+    // user_id가 변경된 경우 (로그인/로그아웃/계정 변경)
+    if (prevUserId !== currentUserId) {
+      console.log("[AI Search] User changed, resetting state");
+      // 대화 관련 state 초기화
+      setMessages([]);
+      setProducts([]);
+      setOrders([]);
+      setCartItems([]);
+      setWishlistItems([]);
+      setConversationId("");
+      setContentType("idle");
+      setMultiSearchResults({});
+      setMultiSearchQueries([]);
+      setSelectedMultiCategory("");
+      setConversationList([]);
+      setPrevConversationIndex(1);
+      setIsLoading(false);
+      setIsStreaming(false);
+      setDataError(null);
+      setSearchInput("");
+      setUploadedImages([]);
+
+      prevUserIdRef.current = currentUserId;
+    }
+  }, [currentUser?.id]);
 
   // 상태 복원 (새로고침/뒤로가기 재진입 시 자동, 새 검색 진입 시 스킵)
   useEffect(() => {
