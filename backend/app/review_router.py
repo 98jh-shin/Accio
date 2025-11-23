@@ -508,47 +508,38 @@ async def get_my_reviews(
         "status": "active"
     })
 
-    # 3. MongoDB aggregation을 사용한 JOIN (N+1 문제 해결)
-    pipeline = [
-        # 사용자의 활성 리뷰만 필터링
-        {"$match": {"userId": user_id, "status": "active"}},
+    # 3. 리뷰 조회 (페이지네이션)
+    reviews = await db[REVIEWS_COL].find({
+        "userId": user_id,
+        "status": "active"
+    }).sort("createdAt", -1).skip(offset).limit(limit).to_list(length=limit)
 
-        # 최신순 정렬
-        {"$sort": {"createdAt": -1}},
+    # 4. 상품 정보 JOIN (ObjectId fallback 지원)
+    enriched_reviews = []
+    for review in reviews:
+        product_id = review.get("productId")
 
-        # 페이지네이션
-        {"$skip": offset},
-        {"$limit": limit},
+        # 공통 유틸리티 함수로 상품 조회 (ObjectId fallback 자동 처리)
+        product = await find_document_by_id(db, PRODUCTS_COL, product_id)
 
-        # 상품 정보 JOIN ($lookup)
-        {"$lookup": {
-            "from": PRODUCTS_COL,
-            "localField": "productId",
-            "foreignField": "_id",
-            "as": "product"
-        }},
+        # 리뷰 데이터에 상품 정보 추가
+        review_data = dict(review)
+        if product:
+            review_data["productName"] = product.get("title", "알 수 없는 상품")
+            review_data["productImage"] = product.get("image", "")
+            review_data["productPrice"] = product.get("price", 0)
+        else:
+            review_data["productName"] = "삭제된 상품"
+            review_data["productImage"] = ""
+            review_data["productPrice"] = 0
 
-        # product 배열을 단일 객체로 변환
-        {"$unwind": {
-            "path": "$product",
-            "preserveNullAndEmptyArrays": True  # 상품이 삭제된 경우에도 리뷰 표시
-        }},
+        # userId None 처리
+        if review_data.get("userId") is None:
+            review_data["userId"] = "unknown"
 
-        # 필요한 필드만 추출
-        {"$addFields": {
-            "productName": {"$ifNull": ["$product.title", "삭제된 상품"]},
-            "productImage": {"$ifNull": ["$product.image", ""]},
-            "productPrice": {"$ifNull": ["$product.price", 0]},
-            "userId": {"$ifNull": ["$userId", "unknown"]}  # userId None 처리
-        }},
+        enriched_reviews.append(review_data)
 
-        # product 필드 제거 (응답에 불필요)
-        {"$project": {"product": 0}}
-    ]
-
-    enriched_reviews = await db[REVIEWS_COL].aggregate(pipeline).to_list(length=limit)
-
-    # 4. 응답 변환
+    # 5. 응답 변환
     review_responses = [ReviewResponse(**r) for r in enriched_reviews]
 
     logger.info(f"[Review] 내 리뷰 조회: user_id={user_id}, total={total}, returned={len(review_responses)}")
