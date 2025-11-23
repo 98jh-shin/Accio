@@ -658,7 +658,11 @@ export function AISearchPage({
         {
           const { product_id, reviewIds, keywords } = action.params;
 
-          console.log("[VIEW_REVIEWS] 액션 실행:", { product_id, reviewIds, keywords });
+          console.log("[VIEW_REVIEWS] 액션 실행:", {
+            product_id,
+            reviewIds,
+            keywords,
+          });
 
           if (!product_id) {
             console.error("[VIEW_REVIEWS] product_id 누락");
@@ -671,7 +675,11 @@ export function AISearchPage({
 
           if (reviewIds && Array.isArray(reviewIds) && reviewIds.length > 0) {
             params.set("reviewIds", reviewIds.join(","));
-            console.log("[VIEW_REVIEWS] 리뷰 하이라이트:", reviewIds.length, "개");
+            console.log(
+              "[VIEW_REVIEWS] 리뷰 하이라이트:",
+              reviewIds.length,
+              "개"
+            );
           }
 
           if (keywords) {
@@ -1080,7 +1088,8 @@ export function AISearchPage({
         const historyData = historyRes.data;
         if (historyData.messages?.length) {
           setMessages(historyData.messages);
-          if (historyData.conversation_id) setConversationId(historyData.conversation_id);
+          if (historyData.conversation_id)
+            setConversationId(historyData.conversation_id);
         }
 
         if (withResults) {
@@ -1388,7 +1397,7 @@ export function AISearchPage({
     <div
       className={`flex flex-col bg-brand-main ${
         isWidget
-          ? "h-full w-full rounded-[32px] shadow-[0_25px_80px_rgba(0,0,0,0.35)]"
+          ? "h-full w-full rounded-[32px] shadow-[0_6px_10px_rgba(0,0,0,0.3)]"
           : "h-screen"
       }`}>
       {!isWidget && (
@@ -2030,7 +2039,7 @@ export function AISearchPage({
 
         {/* 우측 채팅 영역 */}
         <div
-          className={`relative flex min-h-0 flex-col overflow-hidden bg-brand-main/90 backdrop-blur-2xl rounded-[32px] ${
+          className={`relative flex min-h-0 flex-col overflow-hidden bg-brand-main backdrop-blur-2xl rounded-[32px] ${
             isWidget
               ? "w-full border border-white/15"
               : "w-[400px] border-l border-white/15"
@@ -2060,7 +2069,7 @@ export function AISearchPage({
             )}
             {/* 채팅 메시지 영역 */}
             <div
-              className={`relative mx-4 my-4 flex-1 min-h-0 overflow-y-auto rounded-[28px] border border-white/15 bg-white/5 px-4 py-4 backdrop-blur-sm custom-scrollbar scrollbar-hide`}
+              className={`relative mx-4 my-1 flex-1 min-h-0 overflow-y-auto rounded-[28px] border border-white/15 bg-white/5 px-4 py-4 backdrop-blur-sm custom-scrollbar scrollbar-hide`}
               ref={chatContainerRef}>
               <div className="space-y-4">
                 {messages.map((msg, idx) => (
@@ -2076,7 +2085,7 @@ export function AISearchPage({
             </div>
 
             {/* 입력창 영역 */}
-            <div className="relative mx-4 mb-4 rounded-[28px] border border-white/15 bg-white/5 p-4 backdrop-blur-sm">
+            <div className="relative mx-4 mb-0 rounded-[28px] border border-white/15 bg-white/5 p-4 backdrop-blur-sm">
               {uploadedImages.length > 0 && (
                 <div className="mb-3 flex flex-wrap gap-2">
                   {uploadedImages.map((img, index) => (
@@ -2122,7 +2131,7 @@ export function AISearchPage({
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-10 w-10 p-0 bg-[#f2ad8d]"
+                      className="h-8 w-8 p-0 bg-[#f2ad8d]"
                       disabled={isLoading || isProcessingImages}
                       asChild>
                       <span>
@@ -2140,7 +2149,7 @@ export function AISearchPage({
                     }
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
-                    className="h-10 flex-1"
+                    className="h-8 flex-1"
                   />
                 </div>
 
@@ -2150,13 +2159,13 @@ export function AISearchPage({
                     (!searchInput.trim() && uploadedImages.length === 0) ||
                     isLoading
                   }
-                  className="h-10 w-full bg-brand-orange text-gray-900">
+                  className="h-8 w-full bg-brand-orange text-gray-900">
                   <Send className="mr-2 h-4 w-4" />
                   전송
                 </Button>
               </form>
 
-              <p className="mt-2 text-center text-xs text-white/70">
+              <p className="mt-2 text-center text-xs text-gray-400">
                 Ctrl+V로 이미지 붙여넣기
               </p>
             </div>

@@ -59,7 +59,9 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
       const errorDetail = err.response?.data?.detail;
       if (Array.isArray(errorDetail)) {
         // 배열인 경우 각 에러의 msg를 추출해서 문자열로 변환
-        const errorMessages = errorDetail.map((e: any) => e.msg || String(e)).join(", ");
+        const errorMessages = errorDetail
+          .map((e: any) => e.msg || String(e))
+          .join(", ");
         setError(errorMessages || "리뷰 작성에 실패했습니다.");
       } else if (typeof errorDetail === "string") {
         setError(errorDetail);
@@ -84,7 +86,13 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
     setUploadingImages(true);
 
     try {
-      const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"];
+      const allowedTypes = [
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+      ];
       const allowedExtensions = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
 
       const uploadPromises = (Array.from(files) as File[]).map(async (file) => {
@@ -95,11 +103,15 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
 
         // 파일 형식 확인 (MIME 타입)
         if (!allowedTypes.includes(file.type.toLowerCase())) {
-          throw new Error(`${file.name}은(는) 지원하지 않는 이미지 형식입니다. (jpg, png, gif, webp만 가능)`);
+          throw new Error(
+            `${file.name}은(는) 지원하지 않는 이미지 형식입니다. (jpg, png, gif, webp만 가능)`
+          );
         }
 
         // 파일 확장자 확인
-        const fileExt = file.name.toLowerCase().substring(file.name.lastIndexOf("."));
+        const fileExt = file.name
+          .toLowerCase()
+          .substring(file.name.lastIndexOf("."));
         if (!allowedExtensions.includes(fileExt)) {
           throw new Error(`${file.name}의 확장자가 올바르지 않습니다.`);
         }
@@ -133,12 +145,14 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
         {/* 평점 선택 (0.5 단위) */}
         <div className="space-y-2">
           <label className="block text-sm font-medium text-gray-700">
-            평점 <span className="text-red-500">*</span>
+            평점 <span className="text-brand-orange_light">*</span>
           </label>
           <div className="flex items-center gap-1">
             {[1, 2, 3, 4, 5].map((star) => {
               const isFullStar = star <= Math.floor(hoverRating || rating);
-              const isHalfStar = star === Math.ceil(hoverRating || rating) && (hoverRating || rating) % 1 !== 0;
+              const isHalfStar =
+                star === Math.ceil(hoverRating || rating) &&
+                (hoverRating || rating) % 1 !== 0;
 
               return (
                 <div key={star} className="relative inline-block">
@@ -167,7 +181,7 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
                       <>
                         <Star className="h-8 w-8 text-gray-300" />
                         <div className="absolute top-0 left-0 w-1/2 overflow-hidden">
-                          <Star className="h-8 w-8 fill-yellow-400 text-yellow-400" />
+                          <Star className="h-8 w-8 fill-brand-orange text-brand-orange" />
                         </div>
                       </>
                     ) : (
@@ -175,7 +189,7 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
                       <Star
                         className={`h-8 w-8 ${
                           isFullStar
-                            ? "fill-yellow-400 text-yellow-400"
+                            ? "fill-brand-orange text-brand-orange"
                             : "text-gray-300"
                         }`}
                       />
@@ -185,9 +199,7 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
               );
             })}
             {rating > 0 && (
-              <span className="ml-2 text-sm text-gray-600">
-                {rating}점
-              </span>
+              <span className="ml-2 text-sm text-gray-600">{rating}점</span>
             )}
           </div>
         </div>
@@ -195,7 +207,7 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
         {/* 리뷰 내용 */}
         <div className="space-y-2">
           <label className="block text-sm font-medium text-gray-700">
-            리뷰 내용 <span className="text-red-500">*</span>
+            리뷰 내용 <span className="text-brand-orange_light">*</span>
           </label>
           <Textarea
             value={content}
@@ -220,7 +232,9 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
           {images.length > 0 && (
             <div className="flex gap-2 flex-wrap">
               {images.map((imageUrl, index) => (
-                <div key={index} className="relative w-20 h-20 rounded-lg border border-gray-200 overflow-hidden bg-gray-50 group">
+                <div
+                  key={index}
+                  className="relative w-20 h-20 rounded-lg border border-gray-200 overflow-hidden bg-gray-50 group">
                   <img
                     src={imageUrl}
                     alt={`리뷰 이미지 ${index + 1}`}
@@ -229,8 +243,7 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
                   <button
                     type="button"
                     onClick={() => removeImage(index)}
-                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
+                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <X className="h-3 w-3" />
                   </button>
                 </div>
@@ -256,8 +269,7 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
                   uploadingImages || isSubmitting
                     ? "border-gray-200 bg-gray-50 cursor-not-allowed"
                     : "border-gray-300 hover:border-gray-400 bg-white"
-                }`}
-              >
+                }`}>
                 {uploadingImages ? (
                   <>
                     <div className="h-5 w-5 border-2 border-gray-300 border-t-gray-600 rounded-full animate-spin"></div>
@@ -291,8 +303,7 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
           <Button
             type="submit"
             disabled={isSubmitting}
-            className="flex-1 bg-gray-900 text-white hover:bg-gray-800"
-          >
+            className="flex-1 bg-gray-900 text-white hover:bg-gray-800">
             {isSubmitting ? "작성 중..." : "리뷰 작성"}
           </Button>
           {onCancel && (
@@ -300,8 +311,7 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
               type="button"
               variant="outline"
               onClick={onCancel}
-              disabled={isSubmitting}
-            >
+              disabled={isSubmitting}>
               취소
             </Button>
           )}

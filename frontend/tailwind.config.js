@@ -18,6 +18,7 @@ export default {
           sub1: "#8b1b33",
           sub2: "#a32745",
           sub: "#c1445e",
+          button_white: "#f9fafb",
         },
       },
     },

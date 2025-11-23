@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
 from typing import Optional, List
@@ -30,15 +30,19 @@ router = APIRouter(tags=["reviews"])
 class ReviewCreate(BaseModel):
     """리뷰 작성 요청"""
     rating: float = Field(..., ge=1, le=5, description="평점 (1-5)")
-    content: str = Field(..., min_length=10, max_length=1000, description="리뷰 내용")
-    images: Optional[List[str]] = Field(default=[], max_items=5, description="리뷰 이미지 URL (최대 5개)")
+    content: str = Field(..., min_length=10,
+                         max_length=1000, description="리뷰 내용")
+    images: Optional[List[str]] = Field(
+        default=[], max_items=5, description="리뷰 이미지 URL (최대 5개)")
 
 
 class ReviewUpdate(BaseModel):
     """리뷰 수정 요청"""
     rating: Optional[float] = Field(None, ge=1, le=5, description="평점 (1-5)")
-    content: Optional[str] = Field(None, min_length=10, max_length=1000, description="리뷰 내용")
-    images: Optional[List[str]] = Field(None, max_items=5, description="리뷰 이미지 URL (최대 5개)")
+    content: Optional[str] = Field(
+        None, min_length=10, max_length=1000, description="리뷰 내용")
+    images: Optional[List[str]] = Field(
+        None, max_items=5, description="리뷰 이미지 URL (최대 5개)")
 
 
 class ReviewResponse(BaseModel):
@@ -54,6 +58,7 @@ class ReviewResponse(BaseModel):
     updatedAt: str
     helpful: int
     status: str
+    isHelpful: bool = False
     # 상품 정보 (JOIN 결과 - Optional)
     productName: Optional[str] = None
     productImage: Optional[str] = None
@@ -115,12 +120,27 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
         )
 
         if success:
-            logger.info(f"[Review] 상품 {product_id} 평점 업데이트: {avg_rating:.1f} ({review_count}개)")
+            logger.info(
+                f"[Review] 상품 {product_id} 평점 업데이트: {avg_rating:.1f} ({review_count}개)")
         else:
             logger.warning(f"[Review] 상품 {product_id} 업데이트 실패 (상품 없음?)")
 
     except Exception as e:
         logger.error(f"[Review] 평점 업데이트 실패: {e}", exc_info=True)
+
+
+async def get_optional_current_user(
+    request: Request,
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    """
+    ���̽� �α��� ������ �ʿ䰡 ���� API���� ����ڸ� ���õ� �� �ִ� helper
+    (401/404 ���� ��θ� None�� ��ȯ)
+    """
+    try:
+        return await get_current_user(request, db)
+    except HTTPException:
+        return None
 
 
 # ==================== API Endpoints ====================
@@ -170,7 +190,8 @@ async def upload_review_image(
             background = Image.new("RGB", image.size, (255, 255, 255))
             if image.mode == "P":
                 image = image.convert("RGBA")
-            background.paste(image, mask=image.split()[-1] if image.mode in ("RGBA", "LA") else None)
+            background.paste(image, mask=image.split()
+                             [-1] if image.mode in ("RGBA", "LA") else None)
             image = background
         elif image.mode != "RGB":
             image = image.convert("RGB")
@@ -181,7 +202,8 @@ async def upload_review_image(
             ratio = min(MAX_DIMENSION / width, MAX_DIMENSION / height)
             new_size = (int(width * ratio), int(height * ratio))
             image = image.resize(new_size, Image.Resampling.LANCZOS)
-            logger.info(f"[Upload] 이미지 리사이징: {width}x{height} -> {new_size[0]}x{new_size[1]}")
+            logger.info(
+                f"[Upload] 이미지 리사이징: {width}x{height} -> {new_size[0]}x{new_size[1]}")
 
         # 5. 이미지를 BytesIO로 변환 (JPEG 최적화)
         output_buffer = io.BytesIO()
@@ -193,9 +215,11 @@ async def upload_review_image(
         unique_filename = f"{uuid.uuid4()}.jpg"  # 항상 .jpg로 저장
         s3_key = f"reviews/{user_id}/{unique_filename}"
 
-        image_url = s3_client.upload_file(output_buffer, s3_key, content_type="image/jpeg")
+        image_url = s3_client.upload_file(
+            output_buffer, s3_key, content_type="image/jpeg")
 
-        logger.info(f"[Upload] 리뷰 이미지 S3 업로드 완료: {image_url}, size={len(contents)}")
+        logger.info(
+            f"[Upload] 리뷰 이미지 S3 업로드 완료: {image_url}, size={len(contents)}")
 
         return {
             "success": True,
@@ -205,7 +229,8 @@ async def upload_review_image(
 
     except Exception as e:
         logger.error(f"[Upload] 이미지 처리 실패: {e}", exc_info=True)
-        raise HTTPException(status_code=400, detail="이미지 파일이 손상되었거나 처리할 수 없습니다.")
+        raise HTTPException(
+            status_code=400, detail="이미지 파일이 손상되었거나 처리할 수 없습니다.")
     finally:
         # 리소스 정리
         if image:
@@ -221,7 +246,7 @@ async def create_review(
     product_id: str,
     review_data: ReviewCreate,
     current_user: dict = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     """
     리뷰 작성
@@ -273,7 +298,8 @@ async def create_review(
     # 6. 평균 평점 업데이트
     await update_product_rating(db, product_id)
 
-    logger.info(f"[Review] 리뷰 작성 완료: product_id={product_id}, user_id={user_id}, review_id={review_id}")
+    logger.info(
+        f"[Review] 리뷰 작성 완료: product_id={product_id}, user_id={user_id}, review_id={review_id}")
 
     return ReviewResponse(**new_review)
 
@@ -281,10 +307,12 @@ async def create_review(
 @router.get("/products/{product_id}/reviews", response_model=ReviewListResponse)
 async def get_product_reviews(
     product_id: str,
-    limit: int = Query(20, ge=1, le=100, description="페이지당 개수"),
+    limit: int = Query(50, ge=1, le=100, description="페이지당 개수"),
     offset: int = Query(0, ge=0, description="시작 위치"),
-    sort: str = Query("recent", description="정렬 기준: recent | rating_high | rating_low | helpful"),
-    db: AsyncIOMotorDatabase = Depends(get_db)
+    sort: str = Query(
+        "recent", description="정렬 기준: recent | rating_high | rating_low | helpful"),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    current_user: Optional[dict] = Depends(get_optional_current_user)
 ):
     """
     상품별 리뷰 조회
@@ -305,6 +333,8 @@ async def get_product_reviews(
         "helpful": ("helpful", -1)
     }.get(sort, ("createdAt", -1))
 
+    user_id = current_user["_id"] if current_user else None
+
     # 3. 활성 리뷰만 조회
     total = await db[REVIEWS_COL].count_documents({
         "productId": product_id,
@@ -319,10 +349,16 @@ async def get_product_reviews(
     # 4. 응답 변환 (None 값 처리)
     review_responses = []
     for r in reviews:
-        # userId가 None인 경우 "unknown"으로 대체
-        if r.get("userId") is None:
-            r["userId"] = "unknown"
-        review_responses.append(ReviewResponse(**r))
+        # userId가 None이면 "unknown"으로 처리
+        review_data = dict(r)
+        if review_data.get("userId") is None:
+            review_data["userId"] = "unknown"
+
+        helpful_users = review_data.get("helpfulUsers", [])
+        review_data["isHelpful"] = bool(user_id and user_id in helpful_users)
+        review_data.pop("helpfulUsers", None)
+
+        review_responses.append(ReviewResponse(**review_data))
 
     return ReviewListResponse(total=total, reviews=review_responses)
 
@@ -477,7 +513,8 @@ async def toggle_helpful(
     updated_review = await db[REVIEWS_COL].find_one({"reviewId": review_id})
     new_helpful = updated_review.get("helpful", 0)
 
-    logger.info(f"[Review] 도움됨 토글: review_id={review_id}, user_id={user_id}, is_helpful={new_is_helpful}, helpful={new_helpful}")
+    logger.info(
+        f"[Review] 도움됨 토글: review_id={review_id}, user_id={user_id}, is_helpful={new_is_helpful}, helpful={new_helpful}")
 
     return HelpfulResponse(
         success=True,
@@ -538,11 +575,16 @@ async def get_my_reviews(
         if review_data.get("userId") is None:
             review_data["userId"] = "unknown"
 
+        helpful_users = review_data.get("helpfulUsers", [])
+        review_data["isHelpful"] = user_id in helpful_users
+        review_data.pop("helpfulUsers", None)
+
         enriched_reviews.append(review_data)
 
     # 5. 응답 변환
     review_responses = [ReviewResponse(**r) for r in enriched_reviews]
 
-    logger.info(f"[Review] 내 리뷰 조회: user_id={user_id}, total={total}, returned={len(review_responses)}")
+    logger.info(
+        f"[Review] 내 리뷰 조회: user_id={user_id}, total={total}, returned={len(review_responses)}")
 
     return ReviewListResponse(total=total, reviews=review_responses)
