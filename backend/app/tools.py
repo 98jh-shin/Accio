@@ -2094,14 +2094,23 @@ class ToolHandlers:
                 filtered_reviews = []
                 for r in reviews:
                     content = r.get("content", "").lower()
+                    content_no_space = content.replace(" ", "")  # 공백 제거 버전
 
                     # 확장된 키워드 중 하나라도 포함되면 매칭
                     keyword_count = 0
                     matched_keywords = []
                     for kw in expanded_keywords:
                         kw_lower = kw.lower()
+                        kw_no_space = kw_lower.replace(" ", "")
+
+                        # 일반 매칭
                         if kw_lower in content:
                             count = content.count(kw_lower)
+                            keyword_count += count
+                            matched_keywords.append(kw)
+                        # 공백 무시 매칭 (한글 띄어쓰기 유연성)
+                        elif kw_no_space in content_no_space and len(kw_no_space) > 1:
+                            count = content_no_space.count(kw_no_space)
                             keyword_count += count
                             matched_keywords.append(kw)
 
