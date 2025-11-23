@@ -356,7 +356,7 @@ export function ProductPreviewCard({
       onClick={handleOpen}
       className={cn(
         // 카드 전체 컨테이너: 화이트 배경 + 부드러운 그림자 + 둥근 모서리
-        "group relative flex flex-col h-full w-full cursor-pointer overflow-hidden rounded-2xl border border-gray-100 bg-white transition-all duration-300",
+        "group relative flex flex-col h-full w-full cursor-pointer overflow-hidden rounded-sm border border-gray-100 bg-white transition-all duration-300",
         "hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:-translate-y-1 hover:border-gray-200",
         className
       )}>

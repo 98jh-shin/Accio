@@ -9,8 +9,6 @@ import {
   Sparkles,
   Loader2,
   Package,
-  ChevronDown,
-  ChevronUp,
   ChevronLeft,
   ChevronRight,
   Star,
@@ -19,7 +17,6 @@ import {
   ImagePlus,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useHeaderVisibility } from "../context/header-visibility";
 import { Header } from "./Header";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
@@ -45,7 +42,7 @@ const API_URL = (import.meta.env.VITE_API_URL as string) || "";
 const PRODUCT_CARD_GRID_CLASS =
   "grid gap-6 grid-cols-[repeat(auto-fill,minmax(220px,1fr))]";
 const PRODUCT_CARD_CLASSNAME =
-  "rounded-2xl border border-white/60 bg-white/80 shadow-[0_18px_60px_rgba(0,0,0,0.08)] backdrop-blur transition hover:border-gray-200 hover:shadow-[0_20px_70px_rgba(0,0,0,0.12)]";
+  "rounded-sm border border-gray-200 bg-white shadow-[0_4px_10px_rgba(0,0,0,0.1)] transition hover:border-gray-300 hover:shadow-[0_8px_30px_rgba(0,0,0,0.15)]";
 const RECOMMENDATION_IMAGE_CLASS =
   "relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100";
 
@@ -118,7 +115,6 @@ export function AISearchPage({
   const navigate = useNavigate();
   const location = useLocation();
   const incomingQuery = (location.state as { query?: string } | null)?.query;
-  const { hideHeader, toggleHeader } = useHeaderVisibility();
   const { currentUser, setSearchQuery, refreshCart } = useAppState();
   const [searchInput, setSearchInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -1403,24 +1399,7 @@ export function AISearchPage({
       {!isWidget && (
         <>
           {/* Header (fixed position) */}
-          <Header isFixed={true} hideHeader={hideHeader} />
-
-          {/* 토글 버튼 (헤더와 함께 이동) */}
-          <div
-            className="flex items-center justify-center bg-brand-main py-0 z-40 transition-all duration-300 fixed left-0 right-0"
-            style={{
-              top: hideHeader ? "0px" : "145px",
-            }}>
-            <button
-              onClick={toggleHeader}
-              className="absolute top-1 flex items-center gap-2 px-1 py-1 rounded-full bg-brand-orange text-white hover:bg-orange-400 transition-colors">
-              {hideHeader ? (
-                <ChevronDown className="h-4 w-4" />
-              ) : (
-                <ChevronUp className="h-4 w-4" />
-              )}
-            </button>
-          </div>
+          <Header isFixed={true} hideHeader={false} />
         </>
       )}
 
@@ -1429,15 +1408,12 @@ export function AISearchPage({
         className={`flex flex-1 min-h-0 overflow-hidden ${
           isWidget
             ? "rounded-[32px] border border-white/10"
-            : "transition-all duration-300"
-        }`}
-        style={{
-          marginTop: hideHeader ? "0" : "0",
-        }}>
+            : "mt-[145px] transition-all duration-300"
+        }`}>
         {/* 좌측 결과 영역 */}
         <div
           ref={resultsContainerRef}
-          className={`flex-1 overflow-y-auto custom-scrollbar custom-scrollbar bg-gradient-to-b from-purple-50 via-pink-50 to-white ${
+          className={`flex-1 overflow-y-auto custom-scrollbar custom-scrollbar bg-gradient-to-b from-gray-100 via-gray-50 to-white ${
             isWidget ? "hidden" : ""
           }`}>
           {contentType === "idle" && (
@@ -1498,8 +1474,8 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-10">
                   {recommendationSlides.length > 0 && (
-                    <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-[#fde9d9] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
-                      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.14),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.18),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.18),transparent_35%)]" />
+                    <div className="relative overflow-hidden rounded-2xl border border-gray-200 bg-gradient-to-br from-[#f7f7f7] via-[#f3f1ef] to-[#e9e3dc] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.12)]">
+                      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.07),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.09),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.09),transparent_35%)]" />
                       <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
@@ -1562,7 +1538,7 @@ export function AISearchPage({
                                         onClick={() =>
                                           handleProductClick(product.id)
                                         }
-                                        className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white">
+                                        className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white">
                                         <div className="flex w-full items-center gap-4">
                                           <div
                                             className={
@@ -1623,7 +1599,7 @@ export function AISearchPage({
                     </div>
                   )}
 
-                  <div className="rounded-[32px] border border-white/50 bg-gradient-to-br from-white via-[#fafbff] to-[#eef1f8] px-6 py-8 shadow-[0_8px_24px_rgba(0,0,0,0.06)] md:px-10">
+                  <div className="rounded-[32px] border border-gray-200 bg-gradient-to-br from-[#f7f7f9] via-[#f2f3f7] to-[#e2e6ee] px-6 py-8 shadow-[0_8px_24px_rgba(0,0,0,0.1)] md:px-10">
                     <div className="mb-1 flex items-center gap-2">
                       <h2 className="text-xl font-semibold text-gray-900">
                         검색 결과
@@ -1841,8 +1817,8 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-6 bg-brand-main">
                   {/* 대표 상품 - 각 카테고리당 1개씩 */}
-                  <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-[#fde9d9] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
-                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.14),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.18),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.18),transparent_35%)]" />
+                  <div className="relative overflow-hidden rounded-2xl border border-gray-200 bg-gradient-to-br from-[#f7f7f7] via-[#f3f1ef] to-[#e9e3dc] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.12)]">
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.07),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.09),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.09),transparent_35%)]" />
                     <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
@@ -1907,7 +1883,7 @@ export function AISearchPage({
                                       onClick={() =>
                                         handleProductClick(product.id)
                                       }
-                                      className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white ">
+                                      className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white ">
                                       <div className="flex w-full items-center gap-4">
                                         <div
                                           className={
@@ -1970,7 +1946,7 @@ export function AISearchPage({
                     </div>
                   </div>
 
-                  <div className="rounded-[32px] border border-white/50 bg-gradient-to-br from-white via-[#fafbff] to-[#eef1f8] px-6 py-8 shadow-[0_8px_24px_rgba(0,0,0,0.06)] md:px-10">
+                  <div className="rounded-[32px] border border-gray-200 bg-gradient-to-br from-[#f7f7f9] via-[#f2f3f7] to-[#e2e6ee] px-6 py-8 shadow-[0_8px_24px_rgba(0,0,0,0.1)] md:px-10">
                     {/* 카테고리 버튼 */}
                     <div className="flex flex-wrap gap-2">
                       {multiSearchQueries.map((query) => {
