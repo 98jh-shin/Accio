@@ -1390,7 +1390,7 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-10">
                   {recommendationSlides.length > 0 && (
-                    <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-[#fde9d9] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
+                    <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-brand-orange_light text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
                       <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.14),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.18),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.18),transparent_35%)]" />
                       <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1733,7 +1733,7 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-6 bg-brand-main">
                   {/* 대표 상품 - 각 카테고리당 1개씩 */}
-                  <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-[#fde9d9] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
+                  <div className="relative overflow-hidden rounded-2xl border border-white/50  bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-brand-orange_light text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
                     <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.14),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.18),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.18),transparent_35%)]" />
                     <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                       <div className="flex flex-wrap items-start justify-between gap-3">
