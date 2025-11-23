@@ -3,6 +3,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
+from pathlib import Path
 import uuid
 import logging
 from PIL import Image
