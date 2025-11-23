@@ -525,7 +525,7 @@ class ToolHandlers:
         category: Optional[str] = None,
         min_price: Optional[float] = None,
         max_price: Optional[float] = None,
-        limit: int = 35
+        limit: int = 40,
     ) -> Dict[str, Any]:
         """상품 검색 Tool (일반 검색과 동일한 로직)"""
         try:
