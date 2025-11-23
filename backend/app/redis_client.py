@@ -3,6 +3,7 @@ Redis 클라이언트 - 대화 히스토리 관리 (user_id 기반)
 """
 import os
 import json
+import time
 import redis.asyncio as aioredis
 import logging
 from typing import List, Dict, Optional
@@ -21,10 +22,19 @@ class RedisClient:
         # TTL 설정 (환경변수에서 읽기, 없으면 기본값)
         self.ttl_conversations = int(os.getenv("REDIS_TTL_CONVERSATIONS", 604800))  # 7일
 
+        # 메모리 폴백 캐시 (Redis 쓰기 실패 시 사용) - read-only replica 대응
+        self._memory_cache = {
+            "conversations": {},      # {f"{user_id}:{conv_id}": {"messages": [...], "expires_at": timestamp}}
+            "latest_conversation": {},  # {user_id: {"conv_id": "...", "expires_at": timestamp}}
+            "latest_results": {},     # {user_id: {"conv_id": "...", "payload": {...}, "expires_at": timestamp}}
+            "conversation_list": {},  # {user_id: {"list": [...], "expires_at": timestamp}}
+        }
+
         logger.info(f"\n{'='*60}")
         logger.info("[Redis] Initializing Redis Client...")
         logger.info(f"[Redis] Redis URL: {self.redis_url}")
         logger.info(f"[Redis] TTL - Conversations: {self.ttl_conversations}s ({self.ttl_conversations//86400}d)")
+        logger.info(f"[Redis] Memory fallback: Enabled (for read-only replica)")
         logger.info(f"{'='*60}\n")
 
     async def connect(self):
@@ -66,7 +76,14 @@ class RedisClient:
             대화 메시지 리스트
         """
         if not self.redis:
-            logger.warning("Redis not connected, returning empty list")
+            # 메모리 폴백에서 조회
+            conv_key = f"{user_id}:{conversation_id}"
+            if conv_key in self._memory_cache["conversations"]:
+                cached = self._memory_cache["conversations"][conv_key]
+                if time.time() < cached["expires_at"]:
+                    logger.info(f"[Memory] ✓ Conversation loaded from memory: {conversation_id}")
+                    return cached["messages"]
+            logger.warning("Redis not connected, conversation not found in memory")
             return []
 
         try:
@@ -75,9 +92,25 @@ class RedisClient:
 
             if data:
                 return json.loads(data)
+
+            # Redis에 없으면 메모리 폴백 확인
+            conv_key = f"{user_id}:{conversation_id}"
+            if conv_key in self._memory_cache["conversations"]:
+                cached = self._memory_cache["conversations"][conv_key]
+                if time.time() < cached["expires_at"]:
+                    logger.info(f"[Memory] ✓ Conversation loaded from memory (fallback): {conversation_id}")
+                    return cached["messages"]
+
             return []
         except Exception as e:
             logger.error(f"Error getting conversation {user_id}:{conversation_id}: {e}")
+            # 에러 발생 시 메모리 폴백 확인
+            conv_key = f"{user_id}:{conversation_id}"
+            if conv_key in self._memory_cache["conversations"]:
+                cached = self._memory_cache["conversations"][conv_key]
+                if time.time() < cached["expires_at"]:
+                    logger.info(f"[Memory] ✓ Conversation loaded from memory (error fallback): {conversation_id}")
+                    return cached["messages"]
             return []
 
     async def add_message(
@@ -144,8 +177,28 @@ class RedisClient:
         Returns:
             성공 여부
         """
+        # 메모리 캐시에서 삭제
+        try:
+            # conversations 캐시에서 해당 user_id의 모든 대화 삭제
+            keys_to_delete = [k for k in self._memory_cache["conversations"].keys() if k.startswith(f"{user_id}:")]
+            for key in keys_to_delete:
+                del self._memory_cache["conversations"][key]
+
+            # latest_conversation 삭제
+            if user_id in self._memory_cache["latest_conversation"]:
+                del self._memory_cache["latest_conversation"][user_id]
+
+            # conversation_list 삭제
+            if user_id in self._memory_cache["conversation_list"]:
+                del self._memory_cache["conversation_list"][user_id]
+
+            if keys_to_delete:
+                logger.info(f"[Memory] Deleted {len(keys_to_delete)} conversations from memory for user {user_id}")
+        except Exception as e:
+            logger.error(f"[Memory] Error deleting conversations from memory for user {user_id}: {e}")
+
         if not self.redis:
-            return False
+            return True
 
         try:
             # 해당 user_id의 모든 conversation 키 조회
@@ -521,7 +574,34 @@ class RedisClient:
         # 전체 메시지 스냅샷을 한 번에 저장하고 동일 TTL로 최신 conv_id도 기록
         # 키: conversation:{user_id}:{conversation_id}, 최신 키: conversation:last:{user_id}
         if not self.redis:
-            return False
+            logger.warning("[Redis] Redis not connected, using memory fallback")
+            # 메모리 폴백 사용
+            expires_at = time.time() + self.ttl_conversations
+            conv_key = f"{user_id}:{conversation_id}"
+            self._memory_cache["conversations"][conv_key] = {
+                "messages": messages,
+                "expires_at": expires_at
+            }
+            self._memory_cache["latest_conversation"][user_id] = {
+                "conv_id": conversation_id,
+                "expires_at": expires_at
+            }
+            # 대화 목록 갱신
+            if user_id not in self._memory_cache["conversation_list"]:
+                self._memory_cache["conversation_list"][user_id] = {
+                    "list": [],
+                    "expires_at": expires_at
+                }
+            # 중복 제거 후 앞에 추가, 최대 10개 유지
+            conv_list = self._memory_cache["conversation_list"][user_id]["list"]
+            if conversation_id in conv_list:
+                conv_list.remove(conversation_id)
+            conv_list.insert(0, conversation_id)
+            self._memory_cache["conversation_list"][user_id]["list"] = conv_list[:10]
+            self._memory_cache["conversation_list"][user_id]["expires_at"] = expires_at
+            logger.info(f"[Memory] ✓ Conversation saved to memory: {user_id}:{conversation_id}")
+            return True
+
         key = f"conversation:{user_id}:{conversation_id}"
         try:
             await self.redis.setex(key, self.ttl_conversations, json.dumps(messages, ensure_ascii=False))
@@ -533,22 +613,86 @@ class RedisClient:
             await self.redis.ltrim(list_key, 0, 9)
             return True
         except Exception as e:
-            logger.error(f"[Redis] save_conversation 실패: {e}")
-            return False
+            error_msg = str(e).lower()
+            # read-only replica 에러인 경우 메모리 폴백 사용
+            if "readonly" in error_msg or "read only" in error_msg:
+                logger.warning(f"[Redis] ⚠️ Read-only replica detected, using memory fallback: {e}")
+                expires_at = time.time() + self.ttl_conversations
+                conv_key = f"{user_id}:{conversation_id}"
+                self._memory_cache["conversations"][conv_key] = {
+                    "messages": messages,
+                    "expires_at": expires_at
+                }
+                self._memory_cache["latest_conversation"][user_id] = {
+                    "conv_id": conversation_id,
+                    "expires_at": expires_at
+                }
+                # 대화 목록 갱신
+                if user_id not in self._memory_cache["conversation_list"]:
+                    self._memory_cache["conversation_list"][user_id] = {
+                        "list": [],
+                        "expires_at": expires_at
+                    }
+                conv_list = self._memory_cache["conversation_list"][user_id]["list"]
+                if conversation_id in conv_list:
+                    conv_list.remove(conversation_id)
+                conv_list.insert(0, conversation_id)
+                self._memory_cache["conversation_list"][user_id]["list"] = conv_list[:10]
+                self._memory_cache["conversation_list"][user_id]["expires_at"] = expires_at
+                logger.info(f"[Memory] ✓ Conversation saved to memory (fallback): {user_id}:{conversation_id}")
+                return True
+            else:
+                logger.error(f"[Redis] save_conversation 실패: {e}")
+                return False
 
     async def get_latest_conversation(self, user_id:str) -> tuple[Optional[str], list]:
         # 최신 conv_id를 읽어온 뒤 해당 대화 메시지 리스트를 함께 반환
         # 없으면 (None, []) 반환
         if not self.redis:
+            # 메모리 폴백에서 조회
+            if user_id in self._memory_cache["latest_conversation"]:
+                cached = self._memory_cache["latest_conversation"][user_id]
+                # TTL 체크
+                if time.time() < cached["expires_at"]:
+                    conv_id = cached["conv_id"]
+                    conv_key = f"{user_id}:{conv_id}"
+                    if conv_key in self._memory_cache["conversations"]:
+                        conv_data = self._memory_cache["conversations"][conv_key]
+                        if time.time() < conv_data["expires_at"]:
+                            logger.info(f"[Memory] ✓ Latest conversation loaded from memory: {conv_id}")
+                            return conv_id, conv_data["messages"]
             return None, []
+
         try:
             conv_id = await self.redis.get(f"conversation:last:{user_id}")
             if not conv_id:
+                # Redis에 없으면 메모리 폴백 확인
+                if user_id in self._memory_cache["latest_conversation"]:
+                    cached = self._memory_cache["latest_conversation"][user_id]
+                    if time.time() < cached["expires_at"]:
+                        conv_id = cached["conv_id"]
+                        conv_key = f"{user_id}:{conv_id}"
+                        if conv_key in self._memory_cache["conversations"]:
+                            conv_data = self._memory_cache["conversations"][conv_key]
+                            if time.time() < conv_data["expires_at"]:
+                                logger.info(f"[Memory] ✓ Latest conversation loaded from memory (fallback): {conv_id}")
+                                return conv_id, conv_data["messages"]
                 return None, []
             msgs = await self.get_conversation(user_id, conv_id)
             return conv_id, msgs
         except Exception as e:
             logger.error(f"[Redis] get_latest_conversation 실패: {e}")
+            # 에러 발생 시 메모리 폴백 확인
+            if user_id in self._memory_cache["latest_conversation"]:
+                cached = self._memory_cache["latest_conversation"][user_id]
+                if time.time() < cached["expires_at"]:
+                    conv_id = cached["conv_id"]
+                    conv_key = f"{user_id}:{conv_id}"
+                    if conv_key in self._memory_cache["conversations"]:
+                        conv_data = self._memory_cache["conversations"][conv_key]
+                        if time.time() < conv_data["expires_at"]:
+                            logger.info(f"[Memory] ✓ Latest conversation loaded from memory (error fallback): {conv_id}")
+                            return conv_id, conv_data["messages"]
             return None, []
         
     async def set_latest_conversation(self, user_id:str, conversation_id: str) -> bool:
@@ -569,37 +713,88 @@ class RedisClient:
         payload 예시: {"type": "SEARCH", "params": {...}} 또는 {"type": "MULTISEARCH", ...}
         """
         if not self.redis:
-            return False
+            logger.warning("[Redis] Redis not connected, using memory fallback for latest_results")
+            # 메모리 폴백 사용
+            expires_at = time.time() + ttl
+            self._memory_cache["latest_results"][user_id] = {
+                "conv_id": conversation_id,
+                "payload": payload,
+                "expires_at": expires_at
+            }
+            logger.info(f"[Memory] ✓ Latest results saved to memory: {user_id}")
+            return True
+
         try:
             key = f"conversation:latest_results:{user_id}"
             data = {"conversation_id": conversation_id, "payload": payload}
             await self.redis.setex(key, ttl, json.dumps(data, ensure_ascii=False, default=str))
             return True
         except Exception as e:
-            logger.error(f"[Redis] set_latest_results 실패: {e}")
-            return False
+            error_msg = str(e).lower()
+            # read-only replica 에러인 경우 메모리 폴백 사용
+            if "readonly" in error_msg or "read only" in error_msg:
+                logger.warning(f"[Redis] ⚠️ Read-only replica detected, using memory fallback for latest_results: {e}")
+                expires_at = time.time() + ttl
+                self._memory_cache["latest_results"][user_id] = {
+                    "conv_id": conversation_id,
+                    "payload": payload,
+                    "expires_at": expires_at
+                }
+                logger.info(f"[Memory] ✓ Latest results saved to memory (fallback): {user_id}")
+                return True
+            else:
+                logger.error(f"[Redis] set_latest_results 실패: {e}")
+                return False
     
     async def get_latest_results(self, user_id: str) -> tuple[Optional[str], dict]:
         # 최신 결과 조회
         if not self.redis:
+            # 메모리 폴백에서 조회
+            if user_id in self._memory_cache["latest_results"]:
+                cached = self._memory_cache["latest_results"][user_id]
+                # TTL 체크
+                if time.time() < cached["expires_at"]:
+                    logger.info(f"[Memory] ✓ Latest results loaded from memory: {user_id}")
+                    return cached["conv_id"], cached["payload"]
             return None, {}
+
         try:
             key = f"conversation:latest_results:{user_id}"
             data = await self.redis.get(key)
             if not data:
+                # Redis에 없으면 메모리 폴백 확인
+                if user_id in self._memory_cache["latest_results"]:
+                    cached = self._memory_cache["latest_results"][user_id]
+                    if time.time() < cached["expires_at"]:
+                        logger.info(f"[Memory] ✓ Latest results loaded from memory (fallback): {user_id}")
+                        return cached["conv_id"], cached["payload"]
                 return None, {}
             payload = json.loads(data)
             return payload.get("conversation_id"), payload.get("payload", {})
         except Exception as e:
             logger.error(f"[Redis] get_latest_results 실패: {e}")
+            # 에러 발생 시 메모리 폴백 확인
+            if user_id in self._memory_cache["latest_results"]:
+                cached = self._memory_cache["latest_results"][user_id]
+                if time.time() < cached["expires_at"]:
+                    logger.info(f"[Memory] ✓ Latest results loaded from memory (error fallback): {user_id}")
+                    return cached["conv_id"], cached["payload"]
             return None, {}
 
     async def delete_latest_results(self, user_id: str) -> bool:
         """
         최신 검색/추천 결과 캐시 삭제 (로그아웃 시 호출)
         """
+        # 메모리 캐시에서 삭제
+        try:
+            if user_id in self._memory_cache["latest_results"]:
+                del self._memory_cache["latest_results"][user_id]
+                logger.info(f"[Memory] Latest results deleted from memory: user {user_id}")
+        except Exception as e:
+            logger.error(f"[Memory] Error deleting latest results from memory: {e}")
+
         if not self.redis:
-            return False
+            return True
         try:
             key = f"conversation:latest_results:{user_id}"
             await self.redis.delete(key)
@@ -614,13 +809,34 @@ class RedisClient:
         사용자별 최근 대화 ID 목록 조회 (최신 순)
         """
         if not self.redis:
+            # 메모리 폴백에서 조회
+            if user_id in self._memory_cache["conversation_list"]:
+                cached = self._memory_cache["conversation_list"][user_id]
+                # TTL 체크
+                if time.time() < cached["expires_at"]:
+                    logger.info(f"[Memory] ✓ Conversation list loaded from memory: {user_id}")
+                    return cached["list"][:limit]
             return []
+
         try:
             key = f"conversation:list:{user_id}"
             conv_ids = await self.redis.lrange(key, 0, limit - 1)
+            if not conv_ids:
+                # Redis에 없으면 메모리 폴백 확인
+                if user_id in self._memory_cache["conversation_list"]:
+                    cached = self._memory_cache["conversation_list"][user_id]
+                    if time.time() < cached["expires_at"]:
+                        logger.info(f"[Memory] ✓ Conversation list loaded from memory (fallback): {user_id}")
+                        return cached["list"][:limit]
             return conv_ids or []
         except Exception as e:
             logger.error(f"[Redis] 대화 목록 조회 실패: {e}")
+            # 에러 발생 시 메모리 폴백 확인
+            if user_id in self._memory_cache["conversation_list"]:
+                cached = self._memory_cache["conversation_list"][user_id]
+                if time.time() < cached["expires_at"]:
+                    logger.info(f"[Memory] ✓ Conversation list loaded from memory (error fallback): {user_id}")
+                    return cached["list"][:limit]
             return []
 
 
