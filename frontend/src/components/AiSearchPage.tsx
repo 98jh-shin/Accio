@@ -1390,7 +1390,7 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-10">
                   {recommendationSlides.length > 0 && (
-                    <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-brand-orange_light text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
+                    <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-[#fde9d9] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
                       <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.14),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.18),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.18),transparent_35%)]" />
                       <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1733,7 +1733,7 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-6 bg-brand-main">
                   {/* 대표 상품 - 각 카테고리당 1개씩 */}
-                  <div className="relative overflow-hidden rounded-2xl border border-white/50  bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-brand-orange_light text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
+                  <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-[#ffffff] via-[#fff9f5] to-[#fde9d9] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
                     <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.14),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.18),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.18),transparent_35%)]" />
                     <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1931,13 +1931,15 @@ export function AISearchPage({
 
         {/* 우측 채팅 영역 */}
         <div
-          className={`flex min-h-0 flex-col bg-brand-main ${
+          className={`relative flex min-h-0 flex-col overflow-hidden bg-brand-main/90 backdrop-blur-2xl rounded-[32px] ${
             isWidget
-              ? "w-full border border-white/10"
-              : "w-[400px] border-l border-gray-200"
+              ? "w-full border border-white/15"
+              : "w-[400px] border-l border-white/15"
           }`}>
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(255,255,255,0.2),transparent_55%),radial-gradient(circle_at_80%_90%,rgba(255,255,255,0.12),transparent_65%)]" />
+          <div className="relative flex min-h-0 flex-1 flex-col">
           {isWidget && (
-            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 text-white">
+            <div className="flex items-center justify-between border-b border-white/15 bg-white/5 px-4 py-3 text-white backdrop-blur-sm">
               <div>
                 <p className="text-sm font-semibold text-brand-orange">
                   Accio AI
@@ -1955,49 +1957,45 @@ export function AISearchPage({
               )}
             </div>
           )}
-          {/* 채팅 메시지 영역 */}
-          <div
-            className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 py-4 scrollbar-hide`}
-            ref={chatContainerRef}>
-            <div className="space-y-4">
-              {messages.map((msg, idx) => (
-                <ChatMessageComponent
-                  key={idx}
-                  message={msg}
-                  isLastMessage={idx === messages.length - 1}
-                  isStreaming={isStreaming}
-                />
-              ))}
-              <div ref={messagesEndRef} />
-            </div>
-          </div>
-
-          {/* 입력창 영역 */}
-          <div
-            className={`border-t bg-brand-main p-4 ${
-              isWidget ? "border-white/10" : "border-gray-200"
-            }`}>
-            {uploadedImages.length > 0 && (
-              <div className="mb-3 flex flex-wrap gap-2">
-                {uploadedImages.map((img, index) => (
-                  <div
-                    key={index}
-                    className="relative h-16 w-16 rounded-lg overflow-hidden"
-                    style={{ border: "2px solid #f2641d" }}>
-                    <img
-                      src={img.preview}
-                      alt={`Upload ${index + 1}`}
-                      className="h-full w-full object-cover"
-                    />
-                    <button
-                      onClick={() => handleImageRemove(index)}
-                      className="absolute -right-1 -top-1 h-5 w-5 rounded-full bg-red-500 text-white flex items-center justify-center hover:bg-red-600">
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
+            {/* 채팅 메시지 영역 */}
+            <div
+              className={`relative mx-4 my-4 flex-1 min-h-0 overflow-y-auto rounded-[28px] border border-white/15 bg-white/5 px-4 py-4 backdrop-blur-sm custom-scrollbar scrollbar-hide`}
+              ref={chatContainerRef}>
+              <div className="space-y-4">
+                {messages.map((msg, idx) => (
+                  <ChatMessageComponent
+                    key={idx}
+                    message={msg}
+                    isLastMessage={idx === messages.length - 1}
+                    isStreaming={isStreaming}
+                  />
                 ))}
+                <div ref={messagesEndRef} />
               </div>
-            )}
+            </div>
+
+            {/* 입력창 영역 */}
+            <div className="relative mx-4 mb-4 rounded-[28px] border border-white/15 bg-white/5 p-4 backdrop-blur-sm">
+              {uploadedImages.length > 0 && (
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {uploadedImages.map((img, index) => (
+                    <div
+                      key={index}
+                      className="relative h-16 w-16 overflow-hidden rounded-lg border border-white/30 bg-white/10">
+                      <img
+                        src={img.preview}
+                        alt={`Upload ${index + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        onClick={() => handleImageRemove(index)}
+                        className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600">
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
             <form
               onSubmit={(e) => {
@@ -2051,15 +2049,16 @@ export function AISearchPage({
                   (!searchInput.trim() && uploadedImages.length === 0) ||
                   isLoading
                 }
-                className="h-10 w-full text-gray-900 bg-brand-orange">
+                className="h-10 w-full bg-brand-orange text-gray-900">
                 <Send className="mr-2 h-4 w-4" />
                 전송
               </Button>
             </form>
 
-            <p className="mt-2 text-xs text-gray-500 text-center">
+            <p className="mt-2 text-center text-xs text-white/70">
               Ctrl+V로 이미지 붙여넣기
             </p>
+            </div>
           </div>
         </div>
       </div>
