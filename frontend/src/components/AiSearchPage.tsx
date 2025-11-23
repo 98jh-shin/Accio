@@ -1445,7 +1445,7 @@ export function AISearchPage({
                               {recommendationSlides.map((slide, slideIndex) => (
                                 <div
                                   key={`slide-${slideIndex}`}
-                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3">
+                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3 grid-rows-2">
                                   {slide.map((product) => {
                                     return (
                                       <button
@@ -1791,7 +1791,7 @@ export function AISearchPage({
                               (slide, slideIndex) => (
                                 <div
                                   key={`multi-slide-${slideIndex}`}
-                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3">
+                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3 grid-rows-2">
                                   {slide.map(({ query, product }) => (
                                     <button
                                       key={`${query}-${product.id}`}
@@ -1799,7 +1799,7 @@ export function AISearchPage({
                                       onClick={() =>
                                         handleProductClick(product.id)
                                       }
-                                      className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white">
+                                      className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white ">
                                       <div className="flex w-full items-center gap-4">
                                         <div
                                           className={
@@ -1938,25 +1938,27 @@ export function AISearchPage({
           }`}>
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(255,255,255,0.2),transparent_55%),radial-gradient(circle_at_80%_90%,rgba(255,255,255,0.12),transparent_65%)]" />
           <div className="relative flex min-h-0 flex-1 flex-col">
-          {isWidget && (
-            <div className="flex items-center justify-between border-b border-white/15 bg-white/5 px-4 py-3 text-white backdrop-blur-sm">
-              <div>
-                <p className="text-sm font-semibold text-brand-orange">
-                  Accio AI
-                </p>
-                <p className="text-xs text-brand-orange">무엇이든 물어보세요</p>
+            {isWidget && (
+              <div className="flex items-center justify-between border-b border-white/15 bg-white/5 px-4 py-3 text-white backdrop-blur-sm">
+                <div>
+                  <p className="text-sm font-semibold text-brand-orange">
+                    Accio AI
+                  </p>
+                  <p className="text-xs text-brand-orange">
+                    무엇이든 물어보세요
+                  </p>
+                </div>
+                {onCloseWidget && (
+                  <button
+                    type="button"
+                    onClick={onCloseWidget}
+                    className="rounded-full p-2 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                    aria-label="AI 채팅 닫기">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
-              {onCloseWidget && (
-                <button
-                  type="button"
-                  onClick={onCloseWidget}
-                  className="rounded-full p-2 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                  aria-label="AI 채팅 닫기">
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          )}
+            )}
             {/* 채팅 메시지 영역 */}
             <div
               className={`relative mx-4 my-4 flex-1 min-h-0 overflow-y-auto rounded-[28px] border border-white/15 bg-white/5 px-4 py-4 backdrop-blur-sm custom-scrollbar scrollbar-hide`}
@@ -1997,67 +1999,67 @@ export function AISearchPage({
                 </div>
               )}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (searchInput.trim() || uploadedImages.length > 0) {
-                  handleSearchStream(searchInput.trim()); // 스트리밍 버전 사용
-                }
-              }}
-              className="flex flex-col gap-2">
-              <div className="flex gap-2">
-                <label className="cursor-pointer">
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/jpg,image/png,image/webp"
-                    multiple
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files || []);
-                      files.forEach((file) => handleImageAdd(file));
-                      e.target.value = "";
-                    }}
-                    className="hidden"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-10 w-10 p-0 bg-[#f2ad8d]"
-                    disabled={isLoading || isProcessingImages}
-                    asChild>
-                    <span>
-                      <ImagePlus className="h-4 w-4" />
-                    </span>
-                  </Button>
-                </label>
-
-                <Input
-                  type="text"
-                  placeholder={
-                    uploadedImages.length > 0
-                      ? "이미지에 대해 설명해주세요..."
-                      : "메시지를 입력하세요..."
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (searchInput.trim() || uploadedImages.length > 0) {
+                    handleSearchStream(searchInput.trim()); // 스트리밍 버전 사용
                   }
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  className="h-10 flex-1"
-                />
-              </div>
+                }}
+                className="flex flex-col gap-2">
+                <div className="flex gap-2">
+                  <label className="cursor-pointer">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/jpg,image/png,image/webp"
+                      multiple
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files || []);
+                        files.forEach((file) => handleImageAdd(file));
+                        e.target.value = "";
+                      }}
+                      className="hidden"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 w-10 p-0 bg-[#f2ad8d]"
+                      disabled={isLoading || isProcessingImages}
+                      asChild>
+                      <span>
+                        <ImagePlus className="h-4 w-4" />
+                      </span>
+                    </Button>
+                  </label>
 
-              <Button
-                type="submit"
-                disabled={
-                  (!searchInput.trim() && uploadedImages.length === 0) ||
-                  isLoading
-                }
-                className="h-10 w-full bg-brand-orange text-gray-900">
-                <Send className="mr-2 h-4 w-4" />
-                전송
-              </Button>
-            </form>
+                  <Input
+                    type="text"
+                    placeholder={
+                      uploadedImages.length > 0
+                        ? "이미지에 대해 설명해주세요..."
+                        : "메시지를 입력하세요..."
+                    }
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    className="h-10 flex-1"
+                  />
+                </div>
 
-            <p className="mt-2 text-center text-xs text-white/70">
-              Ctrl+V로 이미지 붙여넣기
-            </p>
+                <Button
+                  type="submit"
+                  disabled={
+                    (!searchInput.trim() && uploadedImages.length === 0) ||
+                    isLoading
+                  }
+                  className="h-10 w-full bg-brand-orange text-gray-900">
+                  <Send className="mr-2 h-4 w-4" />
+                  전송
+                </Button>
+              </form>
+
+              <p className="mt-2 text-center text-xs text-white/70">
+                Ctrl+V로 이미지 붙여넣기
+              </p>
             </div>
           </div>
         </div>
