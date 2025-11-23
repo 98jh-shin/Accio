@@ -99,6 +99,7 @@ export interface Review {
   productName?: string;
   productImage?: string;
   productPrice?: number;
+  categories?: ReviewCategories;
 }
 
 export interface ReviewCreateRequest {
@@ -122,6 +123,19 @@ export interface HelpfulResponse {
   success: boolean;
   helpful: number;
   isHelpful: boolean;
+}
+
+export interface ReviewCategoryAspect {
+  sentiment?: string;
+  score?: number;
+  keywords?: string[];
+}
+
+export interface ReviewCategories {
+  sentiment?: string;
+  confidence?: number;
+  topics?: string[];
+  aspects?: Record<string, ReviewCategoryAspect>;
 }
 
 export interface WishlistItem {

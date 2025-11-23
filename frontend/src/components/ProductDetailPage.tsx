@@ -47,6 +47,147 @@ const parseAmount = (value: unknown, fallback = 0) => {
 };
 // 숫자는 숫자로 문자도 숫자로 변경 시켜주는데 변경 불가능할 경우 기본값 0으로 반환
 
+const MIN_CATEGORY_CONFIDENCE = 0.6;
+
+type ReviewTagDefinition = {
+  id: string;
+  label: string;
+  englishLabel: string;
+  topicKeywords: string[];
+  keywords: string[];
+};
+
+const REVIEW_TAGS: ReviewTagDefinition[] = [
+  {
+    id: "comfort",
+    label: "편안함",
+    englishLabel: "Comfort",
+    topicKeywords: ["편안함", "착용감"],
+    keywords: ["편하다", "발이 편해요", "쿠션감", "가볍다", "무게감 좋음", "부드럽다"],
+  },
+  {
+    id: "sizing",
+    label: "사이즈/핏",
+    englishLabel: "Sizing & Fit",
+    topicKeywords: ["사이즈", "핏"],
+    keywords: ["크다", "작다", "정사이즈", "타이트하다", "여유있다", "사이즈 딱 맞아요"],
+  },
+  {
+    id: "value",
+    label: "가성비",
+    englishLabel: "Value",
+    topicKeywords: ["가성비", "가격"],
+    keywords: ["가격 대비", "저렴하다", "비싸다", "가격이 아깝지 않음"],
+  },
+  {
+    id: "quality",
+    label: "품질/내구성",
+    englishLabel: "Quality/Durability",
+    topicKeywords: ["품질", "내구성"],
+    keywords: ["튼튼하다", "마감 좋음", "내구성 좋음", "금방 망가짐", "불량"],
+  },
+  {
+    id: "delivery",
+    label: "배송/포장",
+    englishLabel: "Delivery",
+    topicKeywords: ["배송", "포장"],
+    keywords: ["빠르게 배송", "배송 느림", "포장 꼼꼼함", "포장 상태 안 좋음", "파손"],
+  },
+  {
+    id: "service",
+    label: "판매자 서비스",
+    englishLabel: "Seller service",
+    topicKeywords: ["서비스", "판매자"],
+    keywords: ["응대", "친절", "불친절", "교환", "환불", "고객센터"],
+  },
+  {
+    id: "description",
+    label: "설명과 일치 여부",
+    englishLabel: "Description accuracy",
+    topicKeywords: ["설명", "정보"],
+    keywords: ["설명과 같음", "사진과 다름", "상품 설명이 부족함", "기대 이하"],
+  },
+  {
+    id: "functionality",
+    label: "기능/성능",
+    englishLabel: "Functionality",
+    topicKeywords: ["기능", "성능"],
+    keywords: ["밝기", "충전", "배터리", "설치", "모드", "전반적으로 잘 작동함"],
+  },
+  {
+    id: "design",
+    label: "디자인",
+    englishLabel: "Design",
+    topicKeywords: ["디자인"],
+    keywords: ["예쁘다", "색상", "스타일", "심플", "모양", "컬러 조합"],
+  },
+  {
+    id: "material",
+    label: "재질",
+    englishLabel: "Material",
+    topicKeywords: ["재질", "소재"],
+    keywords: ["부드러운 재질", "두꺼움", "얇음", "촉감", "재질이 싸구려 느낌"],
+  },
+];
+
+const normalizeText = (value?: string) => {
+  if (typeof value !== "string") {
+    return "";
+  }
+  return value.trim().toLowerCase();
+};
+
+const doesReviewMatchTag = (review: Review, tag: ReviewTagDefinition) => {
+  if (!review.categories) {
+    return false;
+  }
+
+  const confidenceRaw =
+    typeof review.categories.confidence === "number"
+      ? review.categories.confidence
+      : Number(review.categories.confidence ?? 1);
+  const confidence = Number.isFinite(confidenceRaw) ? confidenceRaw : 1;
+
+  if (confidence < MIN_CATEGORY_CONFIDENCE) {
+    return false;
+  }
+
+  const topics = review.categories.topics ?? [];
+  const aspects = review.categories.aspects ?? {};
+  const aspectKeys = Object.keys(aspects);
+  const aspectKeywords = Object.values(aspects).flatMap(
+    (aspect) => aspect?.keywords ?? []
+  );
+
+  const normalizedTopicSources = [...topics, ...aspectKeys]
+    .map(normalizeText)
+    .filter(Boolean);
+  const normalizedAspectKeywords = aspectKeywords
+    .map(normalizeText)
+    .filter(Boolean);
+  const normalizedContent = normalizeText(review.content);
+  const normalizedTagTopics = tag.topicKeywords
+    .map(normalizeText)
+    .filter(Boolean);
+  const normalizedTagKeywords = tag.keywords
+    .map(normalizeText)
+    .filter(Boolean);
+
+  const topicMatched = normalizedTagTopics.some((keyword) =>
+    normalizedTopicSources.some((source) => source.includes(keyword))
+  );
+  const keywordMatched = normalizedTagKeywords.some((keyword) => {
+    const aspectMatch = normalizedAspectKeywords.some((value) =>
+      value.includes(keyword)
+    );
+    const contentMatch =
+      normalizedContent.length > 0 && normalizedContent.includes(keyword);
+    return aspectMatch || contentMatch;
+  });
+
+  return topicMatched || keywordMatched;
+};
+
 const normalizerProdectDtail = (raw: unknown): Product => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const candidate = (raw as any)?.product ?? raw ?? {};
@@ -157,6 +298,7 @@ export function ProductDetailPage() {
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewsData, setReviewsData] = useState<Review[]>([]);
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
+  const [selectedReviewTag, setSelectedReviewTag] = useState<string | null>(null);
 
   // URL 파라미터에서 탭 및 리뷰 하이라이트 정보 읽기
   const defaultTab = searchParams.get("tab") || "description";
@@ -185,21 +327,69 @@ export function ProductDetailPage() {
   // ✅ Context의 wishlistMap에서 직접 읽기
   const isWishlisted = productId ? wishlistMap[productId] ?? false : false;
 
+  const { tagCounts, reviewTagMap } = useMemo(() => {
+    const counts: Record<string, number> = {};
+    const map: Record<string, string[]> = {};
+
+    reviewsData.forEach((review) => {
+      const matchedTagIds = REVIEW_TAGS.filter((tag) =>
+        doesReviewMatchTag(review, tag)
+      ).map((tag) => tag.id);
+
+      if (matchedTagIds.length === 0) {
+        return;
+      }
+
+      map[review.reviewId] = matchedTagIds;
+      matchedTagIds.forEach((tagId) => {
+        counts[tagId] = (counts[tagId] ?? 0) + 1;
+      });
+    });
+
+    return {
+      tagCounts: REVIEW_TAGS.map((tag) => ({
+        ...tag,
+        count: counts[tag.id] ?? 0,
+      })),
+      reviewTagMap: map,
+    };
+  }, [reviewsData]);
+
+  const selectedTagLabel = useMemo(() => {
+    if (!selectedReviewTag) {
+      return null;
+    }
+    const found = tagCounts.find((tag) => tag.id === selectedReviewTag);
+    return found ? found.label : null;
+  }, [tagCounts, selectedReviewTag]);
+
   // 리뷰 정렬 (하이라이트 우선 + 사용자 선택 옵션)
   const sortedReviews = useMemo(() => {
     if (!reviewsData || reviewsData.length === 0) return [];
 
-    // 하이라이트 리뷰 ID Set (URL 파라미터 + state 모두 고려)
+    const filteredByTag = selectedReviewTag
+      ? reviewsData.filter((review) =>
+          reviewTagMap[review.reviewId]?.includes(selectedReviewTag)
+        )
+      : reviewsData;
+
+    if (filteredByTag.length === 0) {
+      return [];
+    }
+
+    // ���̶���Ʈ ���� ID Set (URL �Ķ���� + state ��� ����)
     const highlightSet = new Set([
       ...highlightReviewIds,
       ...Array.from(highlightedReviews),
     ]);
 
-    // 하이라이트 리뷰와 일반 리뷰 분리
-    const highlighted = reviewsData.filter((r) => highlightSet.has(r.reviewId));
-    const normal = reviewsData.filter((r) => !highlightSet.has(r.reviewId));
+    // ���̶���Ʈ ����� �Ϲ� ���� �и�
+    const highlighted = filteredByTag.filter((r) =>
+      highlightSet.has(r.reviewId)
+    );
+    const normal = filteredByTag.filter((r) => !highlightSet.has(r.reviewId));
 
-    // 정렬 함수
+    // ���� �Լ�
     const sortFunction = (a: any, b: any) => {
       switch (reviewSortOption) {
         case "rating_high":
@@ -211,10 +401,10 @@ export function ProductDetailPage() {
         case "helpful":
           return (b.helpful || 0) - (a.helpful || 0);
         case "ai":
-          // AI가 보낸 순서(reviewIds 배열 순서)대로 정렬
+          // AI�� ���� ����(reviewIds �迭 ����)��� ����
           const indexA = highlightReviewIds.indexOf(a.id);
           const indexB = highlightReviewIds.indexOf(b.id);
-          // 둘 다 하이라이트 리뷰면 순서 유지
+          // �� �� ���̶���Ʈ ����� ���� ����
           if (indexA !== -1 && indexB !== -1) {
             return indexA - indexB;
           }
@@ -224,13 +414,21 @@ export function ProductDetailPage() {
       }
     };
 
-    // 각 그룹 내에서 정렬
+    // �� �׷� ������ ����
     const sortedHighlighted = [...highlighted].sort(sortFunction);
     const sortedNormal = [...normal].sort(sortFunction);
 
-    // 하이라이트 리뷰를 항상 상단에 배치
+    // ���̶���Ʈ ���並 �׻� ��ܿ� ��ġ
     return [...sortedHighlighted, ...sortedNormal];
-  }, [reviewsData, highlightedReviews, highlightReviewIds, reviewSortOption]);
+  }, [
+    reviewsData,
+    highlightedReviews,
+    highlightReviewIds,
+    reviewSortOption,
+    selectedReviewTag,
+    reviewTagMap,
+  ]);
+
   const ratingSummary = useMemo(() => {
     const ratingLabels: Record<string, string> = {
       "5": "최고",
@@ -375,6 +573,10 @@ export function ProductDetailPage() {
   }, [productId]);
 
   useEffect(() => {
+    setSelectedReviewTag(null);
+  }, [productId]);
+
+  useEffect(() => {
     if (!product?.id || !currentUser) {
       return;
     }
@@ -414,6 +616,10 @@ export function ProductDetailPage() {
       setSearchQuery("");
       navigate("/products");
     }
+  };
+
+  const handleReviewTagClick = (tagId: string) => {
+    setSelectedReviewTag((prev) => (prev === tagId ? null : tagId));
   };
 
   const handleAddToCart = () => {
@@ -934,6 +1140,43 @@ export function ProductDetailPage() {
 
                 {reviewsData && reviewsData.length > 0 ? (
                   <>
+                    {/* 리뷰 카테고리 바 */}
+                    <div className="space-y-2 rounded-xl border border-gray-100 bg-white/60 px-4 py-3">
+                      <div className="flex items-center justify-between text-sm text-gray-700">
+                        <span className="font-semibold">리뷰 카테고리</span>
+                        {selectedReviewTag && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedReviewTag(null)}
+                            className="text-xs text-gray-500 underline-offset-2 hover:text-gray-800">
+                            전체 보기
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {tagCounts.map((tag) => {
+                          const isActive = selectedReviewTag === tag.id;
+                          const isDisabled = tag.count === 0;
+                          return (
+                            <button
+                              key={tag.id}
+                              type="button"
+                              onClick={() => handleReviewTagClick(tag.id)}
+                              disabled={isDisabled}
+                              className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors ${
+                                isActive
+                                  ? "border-gray-900 bg-gray-900 text-white"
+                                  : "border-gray-200 bg-white text-gray-700 hover:border-gray-400"
+                              } ${
+                                isDisabled ? "cursor-not-allowed opacity-50" : "hover:bg-gray-100"
+                              }`}>
+                              {tag.label} ({tag.count})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     {/* 리뷰 정렬 옵션 */}
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 px-4 py-3">
                       <div className="text-sm text-gray-700">
@@ -945,6 +1188,11 @@ export function ProductDetailPage() {
                         {highlightReviewIds.length > 0 && (
                           <span className="ml-2 text-blue-600">
                             (AI 추천 {highlightReviewIds.length}개)
+                          </span>
+                        )}
+                        {selectedTagLabel && (
+                          <span className="ml-2 text-gray-500">
+                            ({selectedTagLabel} 태그 필터 적용 중)
                           </span>
                         )}
                       </div>
@@ -964,7 +1212,12 @@ export function ProductDetailPage() {
                     </div>
 
                     {/* 리뷰 목록 */}
-                    <div className="space-y-4">
+                    {sortedReviews.length === 0 ? (
+                      <Card className="border-gray-200 p-6 text-sm text-gray-600">
+                        선택한 카테고리에 해당하는 리뷰가 없습니다.
+                      </Card>
+                    ) : (
+                      <div className="space-y-4">
                       {sortedReviews.map((review, idx) => {
                         const isHighlighted =
                           highlightedReviews.has(review.reviewId) ||
@@ -1029,7 +1282,7 @@ export function ProductDetailPage() {
                                       </div>
                                       <span className="text-xs text-gray-500">
                                         {new Date(
-                                          review.date
+                                          review.createdAt
                                         ).toLocaleDateString("ko-KR")}
                                       </span>
                                     </div>
@@ -1149,7 +1402,9 @@ export function ProductDetailPage() {
                           </Card>
                         );
                       })}
-                    </div>
+                      </div>
+                    )}
+
                   </>
                 ) : (
                   <Card className="border-gray-200 p-6 text-sm text-gray-600">

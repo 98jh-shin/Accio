@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Dict
 from datetime import datetime
 from pathlib import Path
 import uuid
@@ -63,6 +63,7 @@ class ReviewResponse(BaseModel):
     productName: Optional[str] = None
     productImage: Optional[str] = None
     productPrice: Optional[float] = None
+    categories: Optional["ReviewCategories"] = None
 
 
 class ReviewListResponse(BaseModel):
@@ -76,6 +77,22 @@ class HelpfulResponse(BaseModel):
     success: bool
     helpful: int
     isHelpful: bool
+
+
+class ReviewCategoryAspect(BaseModel):
+    sentiment: Optional[str] = None
+    score: Optional[float] = None
+    keywords: Optional[List[str]] = None
+
+
+class ReviewCategories(BaseModel):
+    sentiment: Optional[str] = None
+    confidence: Optional[float] = None
+    topics: Optional[List[str]] = None
+    aspects: Optional[Dict[str, ReviewCategoryAspect]] = None
+
+
+ReviewResponse.model_rebuild()
 
 
 # ==================== Helper Functions ====================
