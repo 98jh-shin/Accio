@@ -194,30 +194,18 @@ SHOPPING_TOOLS = [
     {
         "toolSpec": {
             "name": "add_to_cart",
-            "description": "상품을 장바구니에 추가합니다. **로그인 필요**. 재주문 시에는 search_orders_by_product 결과의 matched_item 정보를 사용하세요.",
+            "description": "상품을 장바구니에 추가합니다. **로그인 필요**. product_id만 있으면 자동으로 최신 상품 정보(가격, 이름, 이미지)를 DB에서 조회합니다.",
             "inputSchema": {
                 "json": {
                     "type": "object",
                     "properties": {
                         "product_id": {
                             "type": "string",
-                            "description": "추가할 상품 ID"
+                            "description": "추가할 상품 ID (필수). 가격/이름/이미지는 자동으로 DB에서 조회됩니다."
                         },
                         "quantity": {
                             "type": "number",
                             "description": "수량 (기본: 1)"
-                        },
-                        "price": {
-                            "type": "number",
-                            "description": "상품 가격 (선택). 재주문 시 matched_item.price 사용"
-                        },
-                        "product_name": {
-                            "type": "string",
-                            "description": "상품명 (선택). 재주문 시 matched_item.product_name 사용"
-                        },
-                        "image_url": {
-                            "type": "string",
-                            "description": "상품 이미지 URL (선택). 재주문 시 matched_item.image_url 사용"
                         }
                     },
                     "required": ["product_id"]
@@ -1511,25 +1499,20 @@ class ToolHandlers:
             logger.info(
                 f"[Tool] add_to_cart: user_id={user_id}, product_id={product_id}, quantity={quantity}, price={price}")
 
-            # 상품 정보 조회 (MongoDB에서) - 파라미터로 제공되지 않은 정보만 조회
-            product = None
-            if not price or not product_name or not image_url:
-                try:
-                    product_obj_id = ObjectId(product_id)
-                except:
-                    return {"error": "잘못된 상품 ID입니다.", "success": False}
+            # 상품 정보 조회 (MongoDB에서) - product_id로 항상 조회
+            try:
+                product_obj_id = ObjectId(product_id)
+            except:
+                return {"error": "잘못된 상품 ID입니다.", "success": False}
 
-                product = await self.db.products.find_one({"_id": product_obj_id})
-                if not product:
-                    return {"error": "상품을 찾을 수 없습니다.", "success": False}
+            product = await self.db.products.find_one({"_id": product_obj_id})
+            if not product:
+                return {"error": "상품을 찾을 수 없습니다.", "success": False}
 
-            # 가격, 이름, 이미지 결정 (파라미터 우선, 없으면 DB에서)
-            final_price = price if price is not None else (
-                product.get("numericPrice", 0) if product else 0)
-            final_name = product_name or (
-                product.get("title", "") if product else "")
-            final_image = image_url or (
-                product.get("image", "") if product else "")
+            # DB에서 조회한 정보 사용 (파라미터는 무시)
+            final_price = product.get("numericPrice", 0)
+            final_name = product.get("title", "")
+            final_image = product.get("image", "")
 
             # 장바구니 조회 또는 생성
             cart = await self.db.carts.find_one({"userId": user_id})
