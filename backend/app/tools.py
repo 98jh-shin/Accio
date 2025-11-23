@@ -525,7 +525,7 @@ class ToolHandlers:
         category: Optional[str] = None,
         min_price: Optional[float] = None,
         max_price: Optional[float] = None,
-        limit: int = 10
+        limit: int = 50
     ) -> Dict[str, Any]:
         """상품 검색 Tool (일반 검색과 동일한 로직)"""
         try:
@@ -1003,11 +1003,12 @@ class ToolHandlers:
                 else:
                     # items 배열에서 상품명 검색 (OR 연산 지원)
                     # product_keyword가 "파스타 OR 스파게티" 형태일 수 있음
-                    keywords = [kw.strip().lower() for kw in product_keyword.split(" OR ")]
-                    
+                    keywords = [kw.strip().lower()
+                                for kw in product_keyword.split(" OR ")]
+
                     for item in order.get("items", []):
                         product_name = item.get("product_name", "").lower()
-                        
+
                         # 여러 키워드 중 하나라도 매칭되면 성공
                         if any(kw in product_name for kw in keywords):
                             matching_orders.append({
@@ -1648,13 +1649,15 @@ class ToolHandlers:
             if approved_at:
                 if isinstance(approved_at, str):
                     try:
-                        approved_at = datetime.fromisoformat(approved_at.replace('Z', '+00:00'))
+                        approved_at = datetime.fromisoformat(
+                            approved_at.replace('Z', '+00:00'))
                     except:
                         approved_at = datetime.now(timezone.utc)
                 elif not approved_at.tzinfo:
                     approved_at = approved_at.replace(tzinfo=timezone.utc)
 
-                hours_passed = (datetime.now(timezone.utc) - approved_at).total_seconds() / 3600
+                hours_passed = (datetime.now(timezone.utc) -
+                                approved_at).total_seconds() / 3600
 
                 # SHIPPING 상태는 24시간 이내만 취소 가능
                 if order_status == "SHIPPING" and hours_passed > 24:
@@ -1800,7 +1803,8 @@ class ToolHandlers:
             if approved_at:
                 if isinstance(approved_at, str):
                     try:
-                        approved_at = datetime.fromisoformat(approved_at.replace('Z', '+00:00'))
+                        approved_at = datetime.fromisoformat(
+                            approved_at.replace('Z', '+00:00'))
                     except:
                         approved_at = datetime.now(timezone.utc)
                 elif not approved_at.tzinfo:
@@ -1843,7 +1847,8 @@ class ToolHandlers:
                     "error": "주문 상품 정보가 없습니다."
                 }
 
-            seller_id = order_items[0].get("sellerId") or order_items[0].get("seller_id")
+            seller_id = order_items[0].get(
+                "sellerId") or order_items[0].get("seller_id")
 
             # claim_id 생성
             import random
@@ -1853,7 +1858,8 @@ class ToolHandlers:
             claim_id = f"CL-{date_str}-{random_str}"
 
             # 반품 금액 계산
-            refund_amount = sum(item.get("price", 0) * item.get("quantity", 1) for item in items)
+            refund_amount = sum(item.get("price", 0) *
+                                item.get("quantity", 1) for item in items)
 
             # items를 DB 스키마에 맞게 변환
             formatted_items = []
@@ -1901,7 +1907,8 @@ class ToolHandlers:
             }
 
             # 반품 상품 이름 목록
-            product_names = [item.get("product_name", "") for item in formatted_items]
+            product_names = [item.get("product_name", "")
+                             for item in formatted_items]
 
             return {
                 "success": True,

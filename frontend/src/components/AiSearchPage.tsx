@@ -41,6 +41,13 @@ import "./AiSearchPage.css";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
 
+const PRODUCT_CARD_GRID_CLASS =
+  "grid gap-6 grid-cols-[repeat(auto-fill,minmax(220px,1fr))]";
+const PRODUCT_CARD_CLASSNAME =
+  "rounded-2xl border border-white/60 bg-white/80 shadow-[0_18px_60px_rgba(0,0,0,0.08)] backdrop-blur transition hover:border-gray-200 hover:shadow-[0_20px_70px_rgba(0,0,0,0.12)]";
+const RECOMMENDATION_IMAGE_CLASS =
+  "relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100";
+
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
@@ -158,9 +165,9 @@ export function AISearchPage({
     useState<string>("");
   const [activeMultiRecommendationIndex, setActiveMultiRecommendationIndex] =
     useState(0);
-  const recommendedProducts = products.slice(0, 6); // 상위 6개 상품 추천
+  const recommendedProducts = products.slice(0, 12); // 상위 6개 상품 추천
   const recommendationSlides: Product[][] = (() => {
-    const groupSize = 3;
+    const groupSize = 6;
     const slides: Product[][] = [];
     for (let i = 0; i < recommendedProducts.length; i += groupSize) {
       slides.push(recommendedProducts.slice(i, i + groupSize));
@@ -1383,8 +1390,8 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-10">
                   {recommendationSlides.length > 0 && (
-                    <div className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-orange_bg text-gray-900 shadow-[0_4px_12px_rgba(0,0,0,0.06)]">
-                      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(242,100,29,0.12),transparent_30%),radial-gradient(circle_at_80%_0%,rgba(249,165,119,0.18),transparent_28%),radial-gradient(circle_at_60%_90%,rgba(243,156,18,0.16),transparent_33%)]" />
+                    <div className="relative overflow-hidden rounded-2xl border border-white/50 g-gradient-to-br from-[#ffffff] via-[#fff9f5] to-[#fde9d9] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
+                      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.14),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.18),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.18),transparent_35%)]" />
                       <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
@@ -1449,7 +1456,10 @@ export function AISearchPage({
                                         }
                                         className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white">
                                         <div className="flex w-full items-center gap-4">
-                                          <div className="relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100">
+                                          <div
+                                            className={
+                                              RECOMMENDATION_IMAGE_CLASS
+                                            }>
                                             <ImageWithFallback
                                               src={getProductImage(product)}
                                               alt={product.name}
@@ -1505,9 +1515,9 @@ export function AISearchPage({
                     </div>
                   )}
 
-                  <div className="rounded-[32px] border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-main/80 px-6 py-8 shadow-[0_4px_12px_rgba(0,0,0,0.06)] md:px-10">
-                    <div className="mb-3 flex items-center gap-2 text-brand-orange">
-                      <h2 className="text-2xl font-semibold text-gray-900">
+                  <div className="rounded-[32px] border border-white/50 bg-gradient-to-br from-white via-[#fafbff] to-[#eef1f8] px-6 py-8 shadow-[0_8px_24px_rgba(0,0,0,0.06)] md:px-10">
+                    <div className="mb-1 flex items-center gap-2">
+                      <h2 className="text-xl font-semibold text-gray-900">
                         검색 결과
                       </h2>
                     </div>
@@ -1517,7 +1527,7 @@ export function AISearchPage({
                       </p>
                     )}
 
-                    <div className="grid gap-5 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+                    <div className={PRODUCT_CARD_GRID_CLASS}>
                       {products.map((product) => (
                         <ProductPreviewCard
                           key={product.id}
@@ -1526,7 +1536,7 @@ export function AISearchPage({
                           rating={product.rating}
                           reviewCount={product.reviewCount}
                           originalPrice={product.originalPrice}
-                          className="rounded-2xl border border-white/60 bg-white/80 shadow-[0_18px_60px_rgba(0,0,0,0.08)] backdrop-blur transition hover:border-gray-200 hover:shadow-[0_20px_70px_rgba(0,0,0,0.12)]"
+                          className={PRODUCT_CARD_CLASSNAME}
                         />
                       ))}
                     </div>
@@ -1723,8 +1733,8 @@ export function AISearchPage({
               ) : (
                 <div className="space-y-6 bg-brand-main">
                   {/* 대표 상품 - 각 카테고리당 1개씩 */}
-                  <div className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-orange_bg text-gray-900 shadow-[0_4px_12px_rgba(0,0,0,0.06)]">
-                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(242,100,29,0.12),transparent_30%),radial-gradient(circle_at_80%_0%,rgba(249,165,119,0.18),transparent_28%),radial-gradient(circle_at_60%_90%,rgba(243,156,18,0.16),transparent_33%)]" />
+                  <div className="relative overflow-hidden rounded-2xl border border-white/50 g-gradient-to-br from-[#ffffff] via-[#fff9f5] to-[#fde9d9] text-gray-900 shadow-[0_6px_18px_rgba(0,0,0,0.05)]">
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,150,80,0.14),transparent_32%),radial-gradient(circle_at_80%_0%,rgba(255,190,140,0.18),transparent_30%),radial-gradient(circle_at_60%_90%,rgba(255,170,90,0.18),transparent_35%)]" />
                     <div className="relative flex flex-col gap-4 px-6 py-6 md:px-8">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
@@ -1791,7 +1801,10 @@ export function AISearchPage({
                                       }
                                       className="group relative flex flex-col items-start overflow-hidden rounded-xl border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white">
                                       <div className="flex w-full items-center gap-4">
-                                        <div className="relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100">
+                                        <div
+                                          className={
+                                            RECOMMENDATION_IMAGE_CLASS
+                                          }>
                                           <ImageWithFallback
                                             src={getProductImage(product)}
                                             alt={product.name}
@@ -1849,7 +1862,7 @@ export function AISearchPage({
                     </div>
                   </div>
 
-                  <div className="rounded-[32px] border border-white/70 bg-gradient-to-br from-brand-main via-white to-brand-main/80 px-6 py-8 shadow-[0_4px_12px_rgba(0,0,0,0.06)] md:px-10">
+                  <div className="rounded-[32px] border border-white/50 bg-gradient-to-br from-white via-[#fafbff] to-[#eef1f8] px-6 py-8 shadow-[0_8px_24px_rgba(0,0,0,0.06)] md:px-10">
                     {/* 카테고리 버튼 */}
                     <div className="flex flex-wrap gap-2">
                       {multiSearchQueries.map((query) => {
@@ -1878,7 +1891,7 @@ export function AISearchPage({
                             0}
                           개)
                         </h3>
-                        <div className="grid gap-5 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+                        <div className={PRODUCT_CARD_GRID_CLASS}>
                           {(
                             multiSearchResults[selectedMultiCategory] || []
                           ).map((product) => (
@@ -1889,6 +1902,7 @@ export function AISearchPage({
                               rating={product.rating}
                               reviewCount={product.reviewCount}
                               originalPrice={product.originalPrice}
+                              className={PRODUCT_CARD_CLASSNAME}
                             />
                           ))}
                         </div>
