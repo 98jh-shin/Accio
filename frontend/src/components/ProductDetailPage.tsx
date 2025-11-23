@@ -721,8 +721,8 @@ export function ProductDetailPage() {
               </div>
             )}
 
-            <div className="flex items-center gap-4 bg-brand-button_white">
-              <div className="flex items-center rounded border border-gray-200">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center rounded border border-gray-200 bg-brand-button_white">
                 <Button
                   type="button"
                   variant="ghost"
@@ -773,7 +773,7 @@ export function ProductDetailPage() {
                   }
                 }}
                 disabled={wishlistLoading}
-                className="gap-2 bg-brand-button_white">
+                className="gap-2 bg-brand-button_white !border-gray-200">
                 <Heart
                   className={`h-4 w-4 ${
                     isWishlisted ? "fill-gray-900 text-gray-900" : ""
@@ -786,7 +786,7 @@ export function ProductDetailPage() {
                 type="button"
                 variant="outline"
                 onClick={() => toast.info("공유 기능을 준비 중입니다.")}
-                className="gap-2 bg-brand-button_white">
+                className="gap-2 bg-brand-button_white !border-gray-200">
                 <Share2 className="h-4 w-4" />
                 공유
               </Button>
@@ -802,13 +802,13 @@ export function ProductDetailPage() {
               <Button
                 type="button"
                 variant="outline"
-                className="h-11 w-full bg-brand-button_white"
+                className="h-11 w-full bg-brand-button_white !border-gray-200"
                 onClick={handleBuyNow}>
                 바로 구매하기
               </Button>
             </div>
 
-            <div className="grid gap-3 rounded border border-gray-100 bg-gray-50 p-4 text-sm text-gray-600">
+            <div className="grid gap-3 rounded border !border-gray-200 bg-gray-50 p-4 text-sm text-gray-600">
               <div className="flex items-center gap-2">
                 <Truck className="h-4 w-4 text-gray-400" />
                 <span>무료 배송 (₩50,000 이상 구매 시)</span>
@@ -951,7 +951,7 @@ export function ProductDetailPage() {
                       <select
                         value={reviewSortOption}
                         onChange={(e) => setReviewSortOption(e.target.value)}
-                        className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500">
+                        className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
                         {/* AI 질문이 있을 때만 AI 관련순 옵션 표시 */}
                         {highlightReviewIds.length > 0 && (
                           <option value="ai">AI 관련순</option>
@@ -1126,7 +1126,7 @@ export function ProductDetailPage() {
                                   }
                                   className={`text-xs font-semibold flex items-center gap-1.5 ${
                                     review.isHelpful
-                                      ? "!bg-brand-sub/30 !border-brand-sub !text-brand-sub hover:!bg-brand-sub/10"
+                                      ? "!bg-brand-sub/10 !border-brand-sub !text-brand-sub hover:!bg-brand-sub/5"
                                       : "!text-brand-sub !border-brand-sub hover:!text-brand-sub hover:!bg-brand-sub/30"
                                   }  
                                   }`}>
