@@ -102,6 +102,7 @@ async def shutdown():
     logger.info("서버 종료 (Redis 연결 해제)")
 
 app.include_router(auth_router, prefix="/api")
+app.include_router(review_router, prefix="/api")  # ⚠️ /products/{id}/reviews는 /products/{id}보다 먼저 등록 필요
 app.include_router(admin_router, prefix="/api")
 app.include_router(category_router, prefix="/api")
 app.include_router(payment_router, prefix="/api")
@@ -119,7 +120,6 @@ app.include_router(vector_search_router, prefix="/api")
 app.include_router(claim_router, prefix="/api")
 app.include_router(seller_claim_router, prefix="/api")
 app.include_router(chat_history_router, prefix="/api")
-app.include_router(review_router, prefix="/api")
 
 @app.get("/health")
 async def health_check():

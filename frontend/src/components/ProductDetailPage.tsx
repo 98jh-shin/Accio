@@ -71,33 +71,6 @@ const normalizerProdectDtail = (raw: unknown): Product => {
     : [];
   // 상세 이미지 배열 처리
 
-  const reviews: Review[] = Array.isArray(candidate.reviews)
-    ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      candidate.reviews.map((r: any, idx: number) => ({
-        id: String(r.id ?? r.reviewId ?? r._id ?? `temp-review-${idx}`),
-        reviewId: String(r.reviewId ?? r.id ?? r._id ?? `temp-review-${idx}`),
-        productId: String(r.productId ?? ""),
-        userId: String(r.userId ?? ""),
-        userName: String(r.userName ?? ""),
-        rating:
-          typeof r.rating === "number"
-            ? r.rating
-            : parseFloat(String(r.rating)) || 0,
-        content: String(r.content ?? ""),
-        images: Array.isArray(r.images)
-          ? r.images.map((img: unknown) => String(img))
-          : [],
-        date: String(r.date ?? r.createdAt ?? ""),
-        createdAt: String(r.createdAt ?? r.date ?? ""),
-        updatedAt: String(r.updatedAt ?? r.createdAt ?? r.date ?? ""),
-        helpful:
-          typeof r.helpful === "number"
-            ? r.helpful
-            : parseInt(String(r.helpful)) || 0,
-        status: r.status ?? "active",
-      }))
-    : [];
-  // 리뷰 배열 처리
 
   const price = parseAmount(
     candidate.price ?? candidate.numericPrice ?? candidate.lprice,
@@ -148,7 +121,6 @@ const normalizerProdectDtail = (raw: unknown): Product => {
       candidate.created_at ??
       undefined,
     detailImages,
-    reviews,
   };
 };
 // 데이터를 일관된 형태로 통일(의류의 사이즈는 다른 물품에 해당x)
@@ -226,8 +198,8 @@ export function ProductDetailPage() {
     });
 
     // 하이라이트 리뷰와 일반 리뷰 분리
-    const highlighted = reviewsData.filter((r) => highlightSet.has(r.id));
-    const normal = reviewsData.filter((r) => !highlightSet.has(r.id));
+    const highlighted = reviewsData.filter((r) => highlightSet.has(r.reviewId));
+    const normal = reviewsData.filter((r) => !highlightSet.has(r.reviewId));
 
     console.log("[ProductDetail] 📊 리뷰 분리:", {
       highlighted: highlighted.length,
@@ -270,7 +242,7 @@ export function ProductDetailPage() {
       총리뷰수: result.length,
       상단하이라이트: sortedHighlighted.length,
       하단일반: sortedNormal.length,
-      첫3개ID: result.slice(0, 3).map(r => r.id)
+      첫3개ID: result.slice(0, 3).map(r => r.reviewId)
     });
 
     return result;
@@ -371,24 +343,7 @@ export function ProductDetailPage() {
     const loadReviews = async () => {
       try {
         const response = await getProductReviews(productId);
-        // API 응답을 정규화
-        const normalizedReviews = response.reviews.map((r: any) => ({
-          id: String(r.reviewId ?? r.id ?? ""),
-          reviewId: String(r.reviewId ?? r.id ?? ""),
-          productId: String(r.productId ?? ""),
-          userId: String(r.userId ?? ""),
-          userName: String(r.userName ?? ""),
-          rating: typeof r.rating === "number" ? r.rating : 0,
-          content: String(r.content ?? ""),
-          images: Array.isArray(r.images) ? r.images : [],
-          date: String(r.createdAt ?? ""),
-          createdAt: String(r.createdAt ?? ""),
-          updatedAt: String(r.updatedAt ?? ""),
-          helpful: typeof r.helpful === "number" ? r.helpful : 0,
-          isHelpful: r.isHelpful,
-          status: r.status ?? "active",
-        }));
-        setReviewsData(normalizedReviews);
+        setReviewsData(response.reviews);
       } catch (err) {
         console.error("리뷰 로드 실패:", err);
         setReviewsData([]);
@@ -492,18 +447,19 @@ export function ProductDetailPage() {
       toast.success("리뷰가 작성되었습니다!");
       setShowReviewForm(false);
 
-      // 리뷰 목록 새로고침
-      if (product) {
-        const updatedReviews = await getProductReviews(productId);
-        setReviewsData(updatedReviews.reviews);
+      // Optimistic update: 새 리뷰를 목록 맨 앞에 추가
+      const updatedReviews = [newReview, ...reviewsData];
+      setReviewsData(updatedReviews);
 
-        // 상품 정보도 업데이트 (평균 평점)
+      // 상품 평점 재계산
+      if (product) {
+        const newAvgRating = updatedReviews.length > 0
+          ? updatedReviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.length
+          : 0;
         setProduct({
           ...product,
-          reviews: updatedReviews.reviews,
-          rating: updatedReviews.reviews.length > 0
-            ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.reviews.length
-            : 0,
+          rating: newAvgRating,
+          reviewCount: updatedReviews.length,
         });
       }
     } catch (err: any) {
@@ -524,7 +480,7 @@ export function ProductDetailPage() {
 
       // 리뷰 목록 업데이트
       const updatedReviews = reviewsData.map((r) =>
-        r.id === reviewId || r.reviewId === reviewId
+        r.reviewId === reviewId
           ? { ...r, helpful: result.helpful, isHelpful: result.isHelpful }
           : r
       );
@@ -543,20 +499,23 @@ export function ProductDetailPage() {
       toast.success("리뷰가 수정되었습니다!");
       setEditingReviewId(null);
 
-      // 리뷰 목록 새로고침
-      if (productId) {
-        const updatedReviews = await getProductReviews(productId);
-        setReviewsData(updatedReviews.reviews);
+      // Optimistic update: 수정된 리뷰만 업데이트
+      const updatedReviews = reviewsData.map((r) =>
+        r.reviewId === reviewId
+          ? { ...r, ...data, updatedAt: new Date().toISOString() }
+          : r
+      );
+      setReviewsData(updatedReviews);
 
-        // 상품 평점 업데이트
-        if (product) {
-          setProduct({
-            ...product,
-            rating: updatedReviews.reviews.length > 0
-              ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.reviews.length
-              : 0,
-          });
-        }
+      // 상품 평점 재계산
+      if (product) {
+        const newAvgRating = updatedReviews.length > 0
+          ? updatedReviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.length
+          : 0;
+        setProduct({
+          ...product,
+          rating: newAvgRating,
+        });
       }
     } catch (err: any) {
       throw err;
@@ -957,18 +916,18 @@ export function ProductDetailPage() {
                 <div className="space-y-4">
                   {sortedReviews.map((review, idx) => {
                     const isHighlighted =
-                      highlightedReviews.has(review.id) ||
-                      highlightReviewIds.includes(review.id);
-                    const isEditing = editingReviewId === (review.id || review.reviewId);
+                      highlightedReviews.has(review.reviewId) ||
+                      highlightReviewIds.includes(review.reviewId);
+                    const isEditing = editingReviewId === review.reviewId;
                     const isMyReview = currentUser && review.userId === currentUser.id;
 
                     // 수정 모드일 때는 ReviewEditForm 표시
                     if (isEditing) {
                       return (
                         <ReviewEditForm
-                          key={review.id || `review-${idx}`}
+                          key={review.reviewId}
                           review={review}
-                          onSubmit={(data) => handleReviewUpdate(review.id || review.reviewId, data)}
+                          onSubmit={(data) => handleReviewUpdate(review.reviewId, data)}
                           onCancel={() => setEditingReviewId(null)}
                         />
                       );
@@ -976,8 +935,8 @@ export function ProductDetailPage() {
 
                     return (
                       <Card
-                        key={review.id || `review-${idx}`}
-                        id={`review-${review.id}`}
+                        key={review.reviewId}
+                        id={`review-${review.reviewId}`}
                         className={`border-gray-200 p-6 transition-all duration-300 ${
                           isHighlighted
                             ? "border-2 border-blue-500 shadow-lg bg-blue-50"
@@ -1030,7 +989,7 @@ export function ProductDetailPage() {
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => setEditingReviewId(review.id || review.reviewId)}
+                                  onClick={() => setEditingReviewId(review.reviewId)}
                                   className="text-xs"
                                 >
                                   수정
@@ -1038,7 +997,7 @@ export function ProductDetailPage() {
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => handleReviewDelete(review.id || review.reviewId)}
+                                  onClick={() => handleReviewDelete(review.reviewId)}
                                   className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
                                 >
                                   삭제
@@ -1091,7 +1050,7 @@ export function ProductDetailPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => handleHelpfulToggle(review.id || review.reviewId)}
+                              onClick={() => handleHelpfulToggle(review.reviewId)}
                               className={`text-xs flex items-center gap-1.5 ${
                                 review.isHelpful
                                   ? "bg-red-50 border-red-300 text-red-600"

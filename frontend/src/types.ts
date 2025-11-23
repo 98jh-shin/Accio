@@ -59,7 +59,6 @@ export interface Product {
   stock: number;
   createdAt?: string;
   detailImages?: string[];
-  reviews?: Review[];
 }
 
 export interface CartItem {
@@ -84,19 +83,17 @@ export interface Order {
 }
 
 export interface Review {
-  id: string;              // 기존 호환성 유지 (reviewId와 동일)
-  reviewId: string;        // 새 필드 (백엔드와 일치)
+  reviewId: string;
   productId: string;
   userId: string;
   userName: string;
   rating: number;
   content: string;
   images: string[];
-  date?: string;           // 기존 호환성 유지 (deprecated)
-  createdAt: string;       // 새 필드
-  updatedAt: string;       // 새 필드
+  createdAt: string;
+  updatedAt: string;
   helpful: number;
-  isHelpful?: boolean;     // 현재 사용자가 도움됨 눌렀는지 (클라이언트 상태)
+  isHelpful?: boolean;
   status: "active" | "deleted";
   // 상품 정보 (JOIN 결과 - Optional)
   productName?: string;
