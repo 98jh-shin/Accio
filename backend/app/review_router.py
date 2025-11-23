@@ -3,11 +3,8 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
-from bson import ObjectId
 import uuid
 import logging
-import os
-from pathlib import Path
 from PIL import Image
 import io
 
@@ -78,39 +75,34 @@ class HelpfulResponse(BaseModel):
 
 
 async def get_product(db: AsyncIOMotorDatabase, product_id: str):
-    """상품 조회 (string ID와 ObjectId 모두 지원)"""
-    # 먼저 string으로 시도
-    product = await db[PRODUCTS_COL].find_one({"_id": product_id})
-
-    # 실패하면 ObjectId로 시도
-    if not product:
-        try:
-            obj_id = ObjectId(product_id)
-            product = await db[PRODUCTS_COL].find_one({"_id": obj_id})
-        except Exception:
-            pass
-
-    return product
+    """상품 조회"""
+    return await db[PRODUCTS_COL].find_one({"_id": product_id})
 
 
 async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
-    """상품의 평균 평점 및 리뷰 개수 업데이트"""
+    """상품의 평균 평점 및 리뷰 개수 업데이트 (aggregation 사용)"""
     try:
-        # 활성 리뷰만 조회
-        reviews = await db[REVIEWS_COL].find({
-            "productId": product_id,
-            "status": "active"
-        }).to_list(length=None)
+        # MongoDB aggregation을 사용해 평균 평점과 개수를 한 번에 계산
+        pipeline = [
+            {"$match": {"productId": product_id, "status": "active"}},
+            {"$group": {
+                "_id": None,
+                "avgRating": {"$avg": "$rating"},
+                "count": {"$sum": 1}
+            }}
+        ]
 
-        if reviews:
-            avg_rating = sum(r.get("rating", 0) for r in reviews) / len(reviews)
-            review_count = len(reviews)
+        result = await db[REVIEWS_COL].aggregate(pipeline).to_list(length=1)
+
+        if result:
+            avg_rating = result[0].get("avgRating", 0)
+            review_count = result[0].get("count", 0)
         else:
             avg_rating = 0
             review_count = 0
 
-        # 상품 업데이트 (string ID 시도)
-        result = await db[PRODUCTS_COL].update_one(
+        # 상품 업데이트
+        await db[PRODUCTS_COL].update_one(
             {"_id": product_id},
             {"$set": {
                 "rating": round(avg_rating, 1),
@@ -118,24 +110,10 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
             }}
         )
 
-        # 실패하면 ObjectId로 시도
-        if result.matched_count == 0:
-            try:
-                obj_id = ObjectId(product_id)
-                await db[PRODUCTS_COL].update_one(
-                    {"_id": obj_id},
-                    {"$set": {
-                        "rating": round(avg_rating, 1),
-                        "reviewCount": review_count
-                    }}
-                )
-            except Exception:
-                pass
-
         logger.info(f"[Review] 상품 {product_id} 평점 업데이트: {avg_rating:.1f} ({review_count}개)")
 
     except Exception as e:
-        logger.error(f"[Review] 평점 업데이트 실패: {e}")
+        logger.error(f"[Review] 평점 업데이트 실패: {e}", exc_info=True)
 
 
 # ==================== API Endpoints ====================
@@ -171,9 +149,14 @@ async def upload_review_image(
             detail=f"파일 크기가 너무 큽니다. 최대 {MAX_IMAGE_SIZE // (1024*1024)}MB까지 업로드 가능합니다."
         )
 
+    input_buffer = None
+    output_buffer = None
+    image = None
+
     try:
         # 4. 이미지 검증 및 리사이징
-        image = Image.open(io.BytesIO(contents))
+        input_buffer = io.BytesIO(contents)
+        image = Image.open(input_buffer)
 
         # RGB 변환 (PNG 투명도 제거)
         if image.mode in ("RGBA", "LA", "P"):
@@ -194,16 +177,16 @@ async def upload_review_image(
             logger.info(f"[Upload] 이미지 리사이징: {width}x{height} -> {new_size[0]}x{new_size[1]}")
 
         # 5. 이미지를 BytesIO로 변환 (JPEG 최적화)
-        output = io.BytesIO()
-        image.save(output, format="JPEG", quality=85, optimize=True)
-        output.seek(0)
+        output_buffer = io.BytesIO()
+        image.save(output_buffer, format="JPEG", quality=85, optimize=True)
+        output_buffer.seek(0)
 
         # 6. S3에 업로드
         user_id = current_user.get("_id", "anonymous")
         unique_filename = f"{uuid.uuid4()}.jpg"  # 항상 .jpg로 저장
         s3_key = f"reviews/{user_id}/{unique_filename}"
 
-        image_url = s3_client.upload_file(output, s3_key, content_type="image/jpeg")
+        image_url = s3_client.upload_file(output_buffer, s3_key, content_type="image/jpeg")
 
         logger.info(f"[Upload] 리뷰 이미지 S3 업로드 완료: {image_url}, size={len(contents)}")
 
@@ -214,8 +197,16 @@ async def upload_review_image(
         }
 
     except Exception as e:
-        logger.error(f"[Upload] 이미지 처리 실패: {e}")
+        logger.error(f"[Upload] 이미지 처리 실패: {e}", exc_info=True)
         raise HTTPException(status_code=400, detail="이미지 파일이 손상되었거나 처리할 수 없습니다.")
+    finally:
+        # 리소스 정리
+        if image:
+            image.close()
+        if input_buffer:
+            input_buffer.close()
+        if output_buffer:
+            output_buffer.close()
 
 
 @router.post("/products/{product_id}/reviews", response_model=ReviewResponse, status_code=201)
@@ -500,50 +491,60 @@ async def get_my_reviews(
 
     - 로그인 필수
     - 최신순 정렬
-    - 상품 정보 포함 (JOIN)
+    - 상품 정보 포함 (JOIN with aggregation)
     """
     # 1. 사용자 정보 추출
     user_id = current_user.get("_id")
 
-    # 2. 사용자 리뷰 조회 (활성 리뷰만)
+    # 2. 개수 조회
     total = await db[REVIEWS_COL].count_documents({
         "userId": user_id,
         "status": "active"
     })
 
-    reviews = await db[REVIEWS_COL].find({
-        "userId": user_id,
-        "status": "active"
-    }).sort("createdAt", -1).skip(offset).limit(limit).to_list(length=limit)
+    # 3. MongoDB aggregation을 사용한 JOIN (N+1 문제 해결)
+    pipeline = [
+        # 사용자의 활성 리뷰만 필터링
+        {"$match": {"userId": user_id, "status": "active"}},
 
-    # 3. 상품 정보 JOIN
-    enriched_reviews = []
-    for review in reviews:
-        product_id = review.get("productId")
-        product = await get_product(db, product_id)
+        # 최신순 정렬
+        {"$sort": {"createdAt": -1}},
 
-        # 리뷰 데이터에 상품 정보 추가
-        review_data = dict(review)
-        if product:
-            # products_v3는 title 필드 사용
-            review_data["productName"] = product.get("title", "알 수 없는 상품")
-            review_data["productImage"] = product.get("image", "")
-            review_data["productPrice"] = product.get("price", 0)
-        else:
-            # 상품이 삭제된 경우 기본값
-            review_data["productName"] = "삭제된 상품"
-            review_data["productImage"] = ""
-            review_data["productPrice"] = 0
+        # 페이지네이션
+        {"$skip": offset},
+        {"$limit": limit},
 
-        # userId가 None인 경우 "unknown"으로 대체
-        if review_data.get("userId") is None:
-            review_data["userId"] = "unknown"
+        # 상품 정보 JOIN ($lookup)
+        {"$lookup": {
+            "from": PRODUCTS_COL,
+            "localField": "productId",
+            "foreignField": "_id",
+            "as": "product"
+        }},
 
-        enriched_reviews.append(review_data)
+        # product 배열을 단일 객체로 변환
+        {"$unwind": {
+            "path": "$product",
+            "preserveNullAndEmptyArrays": True  # 상품이 삭제된 경우에도 리뷰 표시
+        }},
+
+        # 필요한 필드만 추출
+        {"$addFields": {
+            "productName": {"$ifNull": ["$product.title", "삭제된 상품"]},
+            "productImage": {"$ifNull": ["$product.image", ""]},
+            "productPrice": {"$ifNull": ["$product.price", 0]},
+            "userId": {"$ifNull": ["$userId", "unknown"]}  # userId None 처리
+        }},
+
+        # product 필드 제거 (응답에 불필요)
+        {"$project": {"product": 0}}
+    ]
+
+    enriched_reviews = await db[REVIEWS_COL].aggregate(pipeline).to_list(length=limit)
 
     # 4. 응답 변환
     review_responses = [ReviewResponse(**r) for r in enriched_reviews]
 
-    logger.info(f"[Review] 내 리뷰 조회: user_id={user_id}, total={total}")
+    logger.info(f"[Review] 내 리뷰 조회: user_id={user_id}, total={total}, returned={len(review_responses)}")
 
     return ReviewListResponse(total=total, reviews=review_responses)

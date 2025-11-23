@@ -2054,15 +2054,7 @@ class ToolHandlers:
             logger.info(f"[Tool] search_reviews: product_id={product_id}, keyword={keyword}, min_rating={min_rating}")
 
             # MongoDB에서 상품 조회
-            try:
-                product = await self.db.products.find_one({"_id": ObjectId(product_id)})
-            except Exception as e:
-                logger.error(f"[Tool] search_reviews: Invalid product_id format: {e}")
-                return {
-                    "error": "유효하지 않은 상품 ID입니다.",
-                    "reviews": [],
-                    "total_matched": 0
-                }
+            product = await self.db.products.find_one({"_id": product_id})
 
             if not product:
                 return {
@@ -2071,12 +2063,15 @@ class ToolHandlers:
                     "total_matched": 0
                 }
 
-            # reviews 컬렉션에서 활성 리뷰 가져오기
+            # reviews 컬렉션에서 활성 리뷰 가져오기 (최대 1000개로 제한)
             reviews_cursor = self.db.reviews.find({
                 "productId": product_id,
                 "status": "active"
-            })
-            reviews = await reviews_cursor.to_list(length=None)
+            }).limit(1000)
+            reviews = await reviews_cursor.to_list(length=1000)
+
+            if len(reviews) >= 1000:
+                logger.warning(f"[Tool] search_reviews: 상품 {product_id}의 리뷰가 1000개 이상, 처음 1000개만 처리")
 
             if not reviews:
                 return {
@@ -2167,11 +2162,11 @@ class ToolHandlers:
             formatted_reviews = []
             for r in limited_reviews:
                 formatted_reviews.append({
-                    "id": r.get("reviewId", r.get("id")),
+                    "reviewId": r.get("reviewId"),
                     "userName": r.get("userName", "익명"),
                     "rating": r.get("rating", 0),
                     "content": r.get("content", ""),
-                    "date": r.get("createdAt", r.get("date", "")),
+                    "createdAt": r.get("createdAt"),
                     "helpful": r.get("helpful", 0),
                     "images": r.get("images", [])
                 })
