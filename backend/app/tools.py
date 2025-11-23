@@ -1710,7 +1710,7 @@ class ToolHandlers:
             # add_multiple_to_cart 재사용 (가격, 이름, 이미지 정보 포함)
             products_to_add = [
                 {
-                    "product_id": p["product_id"],
+                    "product_id": p.get("id") or p.get("product_id"),  # Redis 저장 시 "id" 사용
                     "quantity": 1,
                     "price": p.get("price"),
                     "name": p.get("name"),
