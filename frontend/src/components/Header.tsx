@@ -311,7 +311,7 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
 
       <div
         className="hidden border-b border-gray-100 md:block"
-        style={{ backgroundColor: "#f5f6fa" }}
+        style={{ backgroundColor: "#f2f3f7" }}
       >
         <div className="mx-auto flex max-w-[1280px] items-center gap-2 px-6 py-1 md:px-8">
           <div className="flex items-center gap-2 overflow-x-auto">

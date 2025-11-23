@@ -273,7 +273,7 @@ export function DashboardTab({
                   "매출",
                 ]}
                 contentStyle={{
-                  backgroundColor: "#f5f6fa",
+                  backgroundColor: "#f2f3f7",
                   border: "1px solid #e5e7eb",
                   borderRadius: "8px",
                 }}

@@ -202,7 +202,7 @@ function AppRoutes() {
       <ScrollToTop />
       <HeaderVisibilityManager />
       {shouldShowHeader && <Header />}
-      <main style={{ backgroundColor: "#f5f6fa" }}>
+      <main style={{ backgroundColor: "#f2f3f7" }}>
         <Routes>
           <Route path="/virus" element={<PromoPage />} />
           <Route path="/" element={<HomePage />} />

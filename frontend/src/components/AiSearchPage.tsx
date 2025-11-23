@@ -1413,7 +1413,7 @@ export function AISearchPage({
         {/* 좌측 결과 영역 */}
         <div
           ref={resultsContainerRef}
-          className={`flex-1 overflow-y-auto custom-scrollbar custom-scrollbar bg-gradient-to-b from-gray-100 via-gray-50 to-white ${
+          className={`flex-1 overflow-y-auto custom-scrollbar custom-scrollbar bg-gradient-to-b from-gray-200 via-gray-100 to-gray-50 ${
             isWidget ? "hidden" : ""
           }`}>
           {contentType === "idle" && (
@@ -1496,17 +1496,17 @@ export function AISearchPage({
                             <button
                               type="button"
                               onClick={goToPrevRecommendation}
-                              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/80 text-gray-700 shadow-sm backdrop-blur hover:bg-white">
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200">
                               <ChevronLeft className="h-4 w-4" />
                             </button>
-                            <div className="rounded-full bg-white/70 px-3 py-1 text-xs font-medium text-gray-700 shadow-sm">
+                            <div className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 shadow-sm">
                               {activeRecommendationIndex + 1} /{" "}
                               {recommendationSlides.length}
                             </div>
                             <button
                               type="button"
                               onClick={goToNextRecommendation}
-                              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/80 text-gray-700 shadow-sm backdrop-blur hover:bg-white">
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200">
                               <ChevronRight className="h-4 w-4" />
                             </button>
                           </div>
@@ -1538,7 +1538,7 @@ export function AISearchPage({
                                         onClick={() =>
                                           handleProductClick(product.id)
                                         }
-                                        className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white">
+                                        className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-gray-200 bg-gray-50 p-4 text-left text-gray-900 transition duration-300 hover:border-gray-300 hover:bg-gray-100">
                                         <div className="flex w-full items-center gap-4">
                                           <div
                                             className={
@@ -1840,17 +1840,17 @@ export function AISearchPage({
                             <button
                               type="button"
                               onClick={goToPrevMultiRecommendation}
-                              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/80 text-gray-700 shadow-sm backdrop-blur hover:bg-white">
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200">
                               <ChevronLeft className="h-4 w-4" />
                             </button>
-                            <div className="rounded-full bg-white/70 px-3 py-1 text-xs font-medium text-gray-700 shadow-sm">
+                            <div className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 shadow-sm">
                               {activeMultiRecommendationIndex + 1} /{" "}
                               {multiRecommendationSlides.length}
                             </div>
                             <button
                               type="button"
                               onClick={goToNextMultiRecommendation}
-                              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/60 bg-white/80 text-gray-700 shadow-sm backdrop-blur hover:bg-white">
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200">
                               <ChevronRight className="h-4 w-4" />
                             </button>
                           </div>
@@ -1883,7 +1883,7 @@ export function AISearchPage({
                                       onClick={() =>
                                         handleProductClick(product.id)
                                       }
-                                      className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-white/70 bg-white/70 p-4 text-left text-gray-900 backdrop-blur transition duration-300 hover:border-gray-200 hover:bg-white ">
+                                      className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-gray-200 bg-gray-50 p-4 text-left text-gray-900 transition duration-300 hover:border-gray-300 hover:bg-gray-100">
                                       <div className="flex w-full items-center gap-4">
                                         <div
                                           className={
@@ -2013,17 +2013,22 @@ export function AISearchPage({
           {contentType === "claimHistory" && <ClaimHistoryPage />}
         </div>
 
+        {/* 구분선 */}
+        {!isWidget && (
+          <div className="w-[1px] bg-gradient-to-b from-transparent via-gray-100 to-transparent" />
+        )}
+
         {/* 우측 채팅 영역 */}
         <div
           className={`relative flex min-h-0 flex-col overflow-hidden bg-brand-main backdrop-blur-2xl rounded-[32px] ${
             isWidget
               ? "w-full border border-white/15"
-              : "w-[400px] border-l border-white/15"
+              : "w-[400px] shadow-[-8px_0_20px_rgba(0,0,0,0.08)]"
           }`}>
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(255,255,255,0.2),transparent_55%),radial-gradient(circle_at_80%_90%,rgba(255,255,255,0.12),transparent_65%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(220,220,225,0.15),transparent_55%),radial-gradient(circle_at_80%_90%,rgba(220,220,225,0.1),transparent_65%)]" />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {isWidget && (
-              <div className="flex items-center justify-between border-b border-white/15 bg-white/5 px-4 py-3 text-white backdrop-blur-sm">
+              <div className="flex items-center justify-between border-b border-gray-200/30 bg-gray-100/30 px-4 py-3 text-white backdrop-blur-sm">
                 <div>
                   <p className="text-sm font-semibold text-brand-orange">
                     Accio AI
@@ -2045,7 +2050,7 @@ export function AISearchPage({
             )}
             {/* 채팅 메시지 영역 */}
             <div
-              className={`relative mx-4 my-1 flex-1 min-h-0 overflow-y-auto rounded-[28px] border border-white/15 bg-white/5 px-4 py-4 backdrop-blur-sm custom-scrollbar scrollbar-hide`}
+              className={`relative mx-4 my-1 flex-1 min-h-0 overflow-y-auto rounded-[28px] border border-gray-200/30 bg-gray-100/30 px-4 py-4 backdrop-blur-sm custom-scrollbar scrollbar-hide`}
               ref={chatContainerRef}>
               <div className="space-y-4">
                 {messages.map((msg, idx) => (
@@ -2061,7 +2066,7 @@ export function AISearchPage({
             </div>
 
             {/* 입력창 영역 */}
-            <div className="relative mx-4 mb-0 rounded-[28px] border border-white/15 bg-white/5 p-4 backdrop-blur-sm">
+            <div className="relative mx-4 mb-0 rounded-[28px] border border-gray-200/30 bg-gray-100/30 p-4 backdrop-blur-sm">
               {uploadedImages.length > 0 && (
                 <div className="mb-3 flex flex-wrap gap-2">
                   {uploadedImages.map((img, index) => (

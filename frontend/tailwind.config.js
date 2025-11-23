@@ -14,7 +14,7 @@ export default {
           orange_soft: "#f9a577",
           orange_hover: "#f9a577",
           orange_bg: "#fbc3a5",
-          main: "#f5f6fa",
+          main: "#f2f3f7",
           sub1: "#8b1b33",
           sub2: "#a32745",
           sub: "#c1445e",

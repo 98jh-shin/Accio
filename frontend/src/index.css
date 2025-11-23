@@ -3058,7 +3058,7 @@
   --font-size: 16px;
   --background: #fff;
   --foreground: oklch(0.145 0 0);
-  --card: #f5f6fa;
+  --card: #f2f3f7;
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
@@ -3575,7 +3575,7 @@ html {
 
 /* 스크롤바 트랙 (배경) */
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: #f5f6fa; /* 연한 회색 */
+  background: #f2f3f7; /* 연한 회색 */
   border-radius: 10px;
 }
 

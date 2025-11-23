@@ -348,7 +348,7 @@ export function MyPage() {
           </div>
           <Button
             variant="outline"
-            className="gap-2 text-sm bg-brand-main"
+            className="gap-2 text-sm bg-white"
             onClick={() => {
               logout();
               toast.success("로그아웃되었습니다.");
@@ -359,7 +359,7 @@ export function MyPage() {
           </Button>
         </div>
 
-        <Card className="border-gray-200 p-6 bg-brand-main">
+        <Card className="border-gray-200 p-6 bg-white">
           <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">
               <Avatar className="h-16 w-16 border border-gray-200">
@@ -396,7 +396,7 @@ export function MyPage() {
           {menuItems.map(({ icon: Icon, title, description, path }) => (
             <Card
               key={title}
-              className="group cursor-pointer bg-brand-main border-gray-200 p-5 transition hover:border-gray-300 hover:shadow-md"
+              className="group cursor-pointer bg-white border-gray-200 p-5 transition hover:border-gray-300 hover:shadow-md"
               onClick={() => {
                 if (AVAILABLE_MENU_PATHS.has(path)) {
                   navigate(path);
@@ -515,7 +515,7 @@ function RepeatPurchaseSection({
           <Button
             variant="outline"
             size="sm"
-            className="bg-brand-main"
+            className="bg-white"
             onClick={onSeeAll}>
             전체보기
           </Button>
@@ -569,7 +569,7 @@ function RecentlyViewedSection({
           <Button
             variant="outline"
             size="sm"
-            className="bg-brand-main"
+            className="bg-white"
             onClick={onSeeAll}>
             전체보기
           </Button>
