@@ -2163,8 +2163,10 @@ class ToolHandlers:
             # 포맷팅 (내부 점수 필드 제거)
             formatted_reviews = []
             for r in limited_reviews:
+                review_id = r.get("reviewId")
                 formatted_reviews.append({
-                    "reviewId": r.get("reviewId"),
+                    "id": review_id,  # ← main.py에서 사용하는 필드
+                    "reviewId": review_id,  # ← 호환성 유지
                     "userName": r.get("userName", "익명"),
                     "rating": r.get("rating", 0),
                     "content": r.get("content", ""),
