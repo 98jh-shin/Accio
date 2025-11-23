@@ -986,23 +986,32 @@ export function ProductDetailPage() {
                           {/* 리뷰 내용 - 키워드 하이라이트 */}
                           <p className="text-sm text-gray-700">
                             {highlightKeywords.length > 0 ? (
-                              <span
-                                dangerouslySetInnerHTML={{
-                                  __html: highlightKeywords.reduce(
-                                    (text, keyword) => {
-                                      const regex = new RegExp(
-                                        `(${keyword})`,
-                                        "gi"
-                                      );
-                                      return text.replace(
-                                        regex,
-                                        '<mark class="bg-yellow-200 px-1 rounded">$1</mark>'
-                                      );
-                                    },
-                                    review.content
-                                  ),
-                                }}
-                              />
+                              <>
+                                {review.content.split(
+                                  new RegExp(
+                                    `(${highlightKeywords
+                                      .map((k: string) =>
+                                        k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+                                      )
+                                      .join("|")})`,
+                                    "gi"
+                                  )
+                                ).map((part: string, i: number) => {
+                                  const isHighlighted = highlightKeywords.some(
+                                    (k: string) => k.toLowerCase() === part.toLowerCase()
+                                  );
+                                  return isHighlighted ? (
+                                    <mark
+                                      key={i}
+                                      className="bg-yellow-200 px-1 rounded"
+                                    >
+                                      {part}
+                                    </mark>
+                                  ) : (
+                                    <span key={i}>{part}</span>
+                                  );
+                                })}
+                              </>
                             ) : (
                               review.content
                             )}

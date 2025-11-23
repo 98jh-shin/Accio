@@ -84,15 +84,24 @@ export function ReviewForm({ productId, onSubmit, onCancel }: ReviewFormProps) {
     setUploadingImages(true);
 
     try {
-      const uploadPromises = Array.from(files).map(async (file) => {
+      const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"];
+      const allowedExtensions = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
+
+      const uploadPromises = (Array.from(files) as File[]).map(async (file) => {
         // 파일 크기 확인 (5MB)
         if (file.size > 5 * 1024 * 1024) {
           throw new Error(`${file.name}의 크기가 너무 큽니다. (최대 5MB)`);
         }
 
-        // 파일 형식 확인
-        if (!file.type.startsWith("image/")) {
-          throw new Error(`${file.name}은(는) 이미지 파일이 아닙니다.`);
+        // 파일 형식 확인 (MIME 타입)
+        if (!allowedTypes.includes(file.type.toLowerCase())) {
+          throw new Error(`${file.name}은(는) 지원하지 않는 이미지 형식입니다. (jpg, png, gif, webp만 가능)`);
+        }
+
+        // 파일 확장자 확인
+        const fileExt = file.name.toLowerCase().substring(file.name.lastIndexOf("."));
+        if (!allowedExtensions.includes(fileExt)) {
+          throw new Error(`${file.name}의 확장자가 올바르지 않습니다.`);
         }
 
         const result = await uploadReviewImage(file);
