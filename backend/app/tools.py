@@ -901,10 +901,20 @@ class ToolHandlers:
             products = []
             for hit in hits:
                 source = hit["_source"]
+
+                # 가격 필드 찾기: lprice (네이버 최저가), price, numericPrice 등 시도
+                price = source.get("lprice") or source.get("price") or source.get("numericPrice") or source.get("hprice") or source.get("original_price", 0)
+
+                # 가격이 문자열인 경우 처리 (예: "12,000원")
+                if isinstance(price, str):
+                    import re
+                    price_str = re.sub(r'[^\d]', '', price)
+                    price = int(price_str) if price_str else 0
+
                 products.append({
                     "id": str(source.get("mongoId", hit["_id"])),
                     "name": source.get("title", ""),
-                    "price": source.get("numericPrice", 0),
+                    "price": price,
                     "category": source.get("category1", ""),
                     "brand": source.get("brand", ""),
                     "description": source.get("summary", "")[:100],
@@ -1118,6 +1128,11 @@ class ToolHandlers:
                 # 5단계: LLM 1등을 추천 상품으로 저장
                 if ranked_top5:
                     first_product = ranked_top5[0]
+
+                    # 디버그: 가격 확인
+                    logger.info(f"[Tool] multi_search_products: first_product price field = {first_product.get('price')}")
+                    logger.info(f"[Tool] multi_search_products: first_product all fields = {list(first_product.keys())}")
+
                     recommended_products.append({
                         "category": query,
                         "product": {
@@ -1132,7 +1147,7 @@ class ToolHandlers:
                         }
                     })
                     logger.info(
-                        f"[Tool] multi_search_products: Top product for {query}: '{first_product.get('name')}'")
+                        f"[Tool] multi_search_products: Top product for {query}: '{first_product.get('name')}' with price {first_product.get('price')}")
 
             # Redis에 추천 상품 저장 (각 재료별 1등)
             if self.redis_client and self.user_id and self.conversation_id and recommended_products:
@@ -1170,25 +1185,11 @@ class ToolHandlers:
                     logger.error(
                         f"[Tool] multi_search_products: Redis 저장 실패: {redis_error}")
 
-            # LLM에게 반환할 요약 정보 (상품 ID 포함)
-            summary_for_llm = []
-            for item in recommended_products:
-                product = item.get("product", {})
-                summary_for_llm.append({
-                    "category": item.get("category"),
-                    "name": product.get("name"),
-                    "id": product.get("id"),  # LLM이 기억할 수 있도록 ID 포함
-                    "price": product.get("price"),
-                    "brand": product.get("brand", "")
-                })
-
             return {
                 "recommended_products": recommended_products,  # 각 재료별 LLM 1등
-                "summary": summary_for_llm,  # LLM이 읽기 쉬운 요약 (ID 포함)
                 "results": results,  # 탭별 데이터 {"김치": {ranked_top5, all_products, total}}
                 "queries": queries,
-                "main_query": main_query,
-                "message": f"총 {len(summary_for_llm)}개 카테고리의 추천 상품을 찾았습니다. '전부 담아줘' 또는 'add_recommended_to_cart'로 한번에 담을 수 있습니다."
+                "main_query": main_query
             }
 
         except Exception as e:
@@ -1523,15 +1524,30 @@ class ToolHandlers:
             if not product:
                 return {"error": "상품을 찾을 수 없습니다.", "success": False}
 
+            # 디버그: 상품의 모든 필드 확인
+            logger.info(f"[Tool] add_to_cart: Product data for {product_id}:")
+            logger.info(f"  Available fields: {list(product.keys())[:20]}")  # 처음 20개 필드명
+
+            # 가격 관련 필드 모두 출력
+            price_fields = {}
+            for key in product.keys():
+                if 'price' in key.lower() or 'Price' in key or key in ['lprice', 'hprice', 'cost', 'amount']:
+                    price_fields[key] = product.get(key)
+            logger.info(f"  Price-related fields: {price_fields}")
+
             # DB에서 조회한 정보 사용 (파라미터는 무시)
-            final_price = product.get("numericPrice", 0)
+            # lprice (네이버 최저가), price, numericPrice 등 여러 필드 시도
+            final_price = product.get("lprice") or product.get("price") or product.get("numericPrice") or product.get("hprice") or product.get("original_price", 0)
+
+            # price가 문자열인 경우 (예: "12,000원") 숫자로 변환
+            if isinstance(final_price, str):
+                # "12,000원" -> 12000
+                import re
+                price_str = re.sub(r'[^\d]', '', final_price)
+                final_price = int(price_str) if price_str else 0
+
             final_name = product.get("title", "")
             final_image = product.get("image", "")
-
-            # 디버그: 실제 조회된 가격 확인
-            logger.info(f"[Tool] add_to_cart DEBUG: product fields = {list(product.keys())[:10]}")
-            logger.info(f"[Tool] add_to_cart DEBUG: numericPrice = {product.get('numericPrice')}, price = {product.get('price')}")
-            logger.info(f"[Tool] add_to_cart DEBUG: final_price = {final_price}, final_name = {final_name}")
 
             # 장바구니 조회 또는 생성
             cart = await self.db.carts.find_one({"userId": user_id})
