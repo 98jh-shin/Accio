@@ -1170,11 +1170,25 @@ class ToolHandlers:
                     logger.error(
                         f"[Tool] multi_search_products: Redis 저장 실패: {redis_error}")
 
+            # LLM에게 반환할 요약 정보 (상품 ID 포함)
+            summary_for_llm = []
+            for item in recommended_products:
+                product = item.get("product", {})
+                summary_for_llm.append({
+                    "category": item.get("category"),
+                    "name": product.get("name"),
+                    "id": product.get("id"),  # LLM이 기억할 수 있도록 ID 포함
+                    "price": product.get("price"),
+                    "brand": product.get("brand", "")
+                })
+
             return {
                 "recommended_products": recommended_products,  # 각 재료별 LLM 1등
+                "summary": summary_for_llm,  # LLM이 읽기 쉬운 요약 (ID 포함)
                 "results": results,  # 탭별 데이터 {"김치": {ranked_top5, all_products, total}}
                 "queries": queries,
-                "main_query": main_query
+                "main_query": main_query,
+                "message": f"총 {len(summary_for_llm)}개 카테고리의 추천 상품을 찾았습니다. '전부 담아줘' 또는 'add_recommended_to_cart'로 한번에 담을 수 있습니다."
             }
 
         except Exception as e:
@@ -1513,6 +1527,11 @@ class ToolHandlers:
             final_price = product.get("numericPrice", 0)
             final_name = product.get("title", "")
             final_image = product.get("image", "")
+
+            # 디버그: 실제 조회된 가격 확인
+            logger.info(f"[Tool] add_to_cart DEBUG: product fields = {list(product.keys())[:10]}")
+            logger.info(f"[Tool] add_to_cart DEBUG: numericPrice = {product.get('numericPrice')}, price = {product.get('price')}")
+            logger.info(f"[Tool] add_to_cart DEBUG: final_price = {final_price}, final_name = {final_name}")
 
             # 장바구니 조회 또는 생성
             cart = await self.db.carts.find_one({"userId": user_id})
