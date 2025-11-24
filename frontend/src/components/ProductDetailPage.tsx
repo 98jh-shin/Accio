@@ -1,6 +1,8 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Minus,
   Plus,
@@ -63,14 +65,28 @@ const REVIEW_TAGS: ReviewTagDefinition[] = [
     label: "편안함",
     englishLabel: "Comfort",
     topicKeywords: ["편안함", "착용감"],
-    keywords: ["편하다", "발이 편해요", "쿠션감", "가볍다", "무게감 좋음", "부드럽다"],
+    keywords: [
+      "편하다",
+      "발이 편해요",
+      "쿠션감",
+      "가볍다",
+      "무게감 좋음",
+      "부드럽다",
+    ],
   },
   {
     id: "sizing",
     label: "사이즈/핏",
     englishLabel: "Sizing & Fit",
     topicKeywords: ["사이즈", "핏"],
-    keywords: ["크다", "작다", "정사이즈", "타이트하다", "여유있다", "사이즈 딱 맞아요"],
+    keywords: [
+      "크다",
+      "작다",
+      "정사이즈",
+      "타이트하다",
+      "여유있다",
+      "사이즈 딱 맞아요",
+    ],
   },
   {
     id: "value",
@@ -91,7 +107,13 @@ const REVIEW_TAGS: ReviewTagDefinition[] = [
     label: "배송/포장",
     englishLabel: "Delivery",
     topicKeywords: ["배송", "포장"],
-    keywords: ["빠르게 배송", "배송 느림", "포장 꼼꼼함", "포장 상태 안 좋음", "파손"],
+    keywords: [
+      "빠르게 배송",
+      "배송 느림",
+      "포장 꼼꼼함",
+      "포장 상태 안 좋음",
+      "파손",
+    ],
   },
   {
     id: "service",
@@ -112,7 +134,14 @@ const REVIEW_TAGS: ReviewTagDefinition[] = [
     label: "기능/성능",
     englishLabel: "Functionality",
     topicKeywords: ["기능", "성능"],
-    keywords: ["밝기", "충전", "배터리", "설치", "모드", "전반적으로 잘 작동함"],
+    keywords: [
+      "밝기",
+      "충전",
+      "배터리",
+      "설치",
+      "모드",
+      "전반적으로 잘 작동함",
+    ],
   },
   {
     id: "design",
@@ -169,9 +198,7 @@ const doesReviewMatchTag = (review: Review, tag: ReviewTagDefinition) => {
   const normalizedTagTopics = tag.topicKeywords
     .map(normalizeText)
     .filter(Boolean);
-  const normalizedTagKeywords = tag.keywords
-    .map(normalizeText)
-    .filter(Boolean);
+  const normalizedTagKeywords = tag.keywords.map(normalizeText).filter(Boolean);
 
   const topicMatched = normalizedTagTopics.some((keyword) =>
     normalizedTopicSources.some((source) => source.includes(keyword))
@@ -298,7 +325,21 @@ export function ProductDetailPage() {
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewsData, setReviewsData] = useState<Review[]>([]);
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
-  const [selectedReviewTag, setSelectedReviewTag] = useState<string | null>(null);
+  const [selectedReviewTag, setSelectedReviewTag] = useState<string | null>(
+    null
+  );
+
+  // 리뷰 카테고리 스크롤 ref
+  const categoryScrollRef = useRef<HTMLDivElement>(null);
+
+  const scrollCategory = (direction: "left" | "right") => {
+    if (!categoryScrollRef.current) return;
+    const scrollAmount = 200;
+    categoryScrollRef.current.scrollBy({
+      left: direction === "left" ? -scrollAmount : scrollAmount,
+      behavior: "smooth",
+    });
+  };
 
   // URL 파라미터에서 탭 및 리뷰 하이라이트 정보 읽기
   const defaultTab = searchParams.get("tab") || "description";
@@ -377,19 +418,17 @@ export function ProductDetailPage() {
       return [];
     }
 
-    // ���̶���Ʈ ���� ID Set (URL �Ķ���� + state ��� ����)
+    // 하이라이트된 리뷰 ID Set (URL 파라미터 + state 기반)
     const highlightSet = new Set([
       ...highlightReviewIds,
       ...Array.from(highlightedReviews),
     ]);
 
-    // ���̶���Ʈ ����� �Ϲ� ���� �и�
     const highlighted = filteredByTag.filter((r) =>
       highlightSet.has(r.reviewId)
     );
     const normal = filteredByTag.filter((r) => !highlightSet.has(r.reviewId));
 
-    // ���� �Լ�
     const sortFunction = (a: any, b: any) => {
       switch (reviewSortOption) {
         case "rating_high":
@@ -401,10 +440,10 @@ export function ProductDetailPage() {
         case "helpful":
           return (b.helpful || 0) - (a.helpful || 0);
         case "ai":
-          // AI�� ���� ����(reviewIds �迭 ����)��� ����
-          const indexA = highlightReviewIds.indexOf(a.id);
-          const indexB = highlightReviewIds.indexOf(b.id);
-          // �� �� ���̶���Ʈ ����� ���� ����
+          // AI 관련 정렬(reviewIds 배열 순서) 처리
+          const indexA = highlightReviewIds.indexOf(a.reviewId);
+          const indexB = highlightReviewIds.indexOf(b.reviewId);
+          // 둘 다 하이라이트된 경우 순서대로 정렬
           if (indexA !== -1 && indexB !== -1) {
             return indexA - indexB;
           }
@@ -414,11 +453,11 @@ export function ProductDetailPage() {
       }
     };
 
-    // �� �׷� ������ ����
+    // 하이라이트된 리뷰를 먼저 정렬
     const sortedHighlighted = [...highlighted].sort(sortFunction);
     const sortedNormal = [...normal].sort(sortFunction);
 
-    // ���̶���Ʈ ���並 �׻� ��ܿ� ��ġ
+    // 하이라이트된 리뷰를 앞에 붙여서 반환
     return [...sortedHighlighted, ...sortedNormal];
   }, [
     reviewsData,
@@ -1128,7 +1167,7 @@ export function ProductDetailPage() {
                 </Card>
               </aside>
 
-              <div className="flex-1 space-y-6">
+              <div className="flex-1 min-w-0 space-y-6">
                 {/* 리뷰 작성 폼 */}
                 {showReviewForm && productId && (
                   <ReviewForm
@@ -1141,7 +1180,7 @@ export function ProductDetailPage() {
                 {reviewsData && reviewsData.length > 0 ? (
                   <>
                     {/* 리뷰 카테고리 바 */}
-                    <div className="space-y-2 rounded-xl border border-gray-100 bg-white/60 px-4 py-3">
+                    <div className="space-y-2 rounded-xl border border-gray-100 bg-white/60 px-4 py-3 overflow-hidden">
                       <div className="flex items-center justify-between text-sm text-gray-700">
                         <span className="font-semibold">리뷰 카테고리</span>
                         {selectedReviewTag && (
@@ -1153,27 +1192,49 @@ export function ProductDetailPage() {
                           </button>
                         )}
                       </div>
-                      <div className="flex gap-2 overflow-x-auto pb-1">
-                        {tagCounts.map((tag) => {
-                          const isActive = selectedReviewTag === tag.id;
-                          const isDisabled = tag.count === 0;
-                          return (
-                            <button
-                              key={tag.id}
-                              type="button"
-                              onClick={() => handleReviewTagClick(tag.id)}
-                              disabled={isDisabled}
-                              className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors ${
-                                isActive
-                                  ? "border-gray-900 bg-gray-900 text-white"
-                                  : "border-gray-200 bg-white text-gray-700 hover:border-gray-400"
-                              } ${
-                                isDisabled ? "cursor-not-allowed opacity-50" : "hover:bg-gray-100"
-                              }`}>
-                              {tag.label} ({tag.count})
-                            </button>
-                          );
-                        })}
+                      <div className="relative flex items-center overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => scrollCategory("left")}
+                          className="flex-shrink-0 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white shadow-sm hover:bg-gray-50">
+                          <ChevronLeft className="h-4 w-4 text-gray-600" />
+                        </button>
+                        <div
+                          ref={categoryScrollRef}
+                          className="mx-2 flex-1 min-w-0 flex gap-2 overflow-x-auto pb-1 scrollbar-hide"
+                          style={{
+                            scrollbarWidth: "none",
+                            msOverflowStyle: "none",
+                          }}>
+                          {tagCounts.map((tag) => {
+                            const isActive = selectedReviewTag === tag.id;
+                            const isDisabled = tag.count === 0;
+                            return (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                onClick={() => handleReviewTagClick(tag.id)}
+                                disabled={isDisabled}
+                                className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors ${
+                                  isActive
+                                    ? "border-gray-900 bg-gray-900 text-white"
+                                    : "border-gray-200 bg-white text-gray-700 hover:border-gray-400"
+                                } ${
+                                  isDisabled
+                                    ? "cursor-not-allowed opacity-50"
+                                    : "hover:bg-gray-100"
+                                }`}>
+                                {tag.label} ({tag.count})
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => scrollCategory("right")}
+                          className="flex-shrink-0 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white shadow-sm hover:bg-gray-50">
+                          <ChevronRight className="h-4 w-4 text-gray-600" />
+                        </button>
                       </div>
                     </div>
 
@@ -1218,193 +1279,192 @@ export function ProductDetailPage() {
                       </Card>
                     ) : (
                       <div className="space-y-4">
-                      {sortedReviews.map((review, idx) => {
-                        const isHighlighted =
-                          highlightedReviews.has(review.reviewId) ||
-                          highlightReviewIds.includes(review.reviewId);
-                        const isEditing = editingReviewId === review.reviewId;
-                        const isMyReview =
-                          currentUser && review.userId === currentUser.id;
+                        {sortedReviews.map((review, idx) => {
+                          const isHighlighted =
+                            highlightedReviews.has(review.reviewId) ||
+                            highlightReviewIds.includes(review.reviewId);
+                          const isEditing = editingReviewId === review.reviewId;
+                          const isMyReview =
+                            currentUser && review.userId === currentUser.id;
 
-                        // 수정 모드일 때는 ReviewEditForm 표시
-                        if (isEditing) {
+                          // 수정 모드일 때는 ReviewEditForm 표시
+                          if (isEditing) {
+                            return (
+                              <ReviewEditForm
+                                key={review.reviewId}
+                                review={review}
+                                onSubmit={(data) =>
+                                  handleReviewUpdate(review.reviewId, data)
+                                }
+                                onCancel={() => setEditingReviewId(null)}
+                              />
+                            );
+                          }
+
                           return (
-                            <ReviewEditForm
+                            <Card
                               key={review.reviewId}
-                              review={review}
-                              onSubmit={(data) =>
-                                handleReviewUpdate(review.reviewId, data)
-                              }
-                              onCancel={() => setEditingReviewId(null)}
-                            />
-                          );
-                        }
+                              id={`review-${review.reviewId}`}
+                              className={`bg-[#f7f9fa] p-6 transition-all duration-300 ${
+                                isHighlighted
+                                  ? "border-2 border-blue-500 shadow-lg bg-blue-50"
+                                  : ""
+                              }`}>
+                              <div className="space-y-3">
+                                {/* AI 추천 뱃지 */}
+                                {isHighlighted && (
+                                  <Badge className="bg-blue-500 text-white mb-2">
+                                    AI 추천 리뷰
+                                  </Badge>
+                                )}
 
-                        return (
-                          <Card
-                            key={review.reviewId}
-                            id={`review-${review.reviewId}`}
-                            className={`bg-[#f7f9fa] p-6 transition-all duration-300 ${
-                              isHighlighted
-                                ? "border-2 border-blue-500 shadow-lg bg-blue-50"
-                                : ""
-                            }`}>
-                            <div className="space-y-3">
-                              {/* AI 추천 뱃지 */}
-                              {isHighlighted && (
-                                <Badge className="bg-blue-500 text-white mb-2">
-                                  AI 추천 리뷰
-                                </Badge>
-                              )}
-
-                              {/* 리뷰 헤더 */}
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-3">
-                                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-sm font-medium text-gray-700">
-                                    {review.userName.charAt(0).toUpperCase()}
-                                  </div>
-                                  <div>
-                                    <div className="font-medium text-gray-900">
-                                      {review.userName}
+                                {/* 리뷰 헤더 */}
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-3">
+                                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-sm font-medium text-gray-700">
+                                      {review.userName.charAt(0).toUpperCase()}
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                      <div className="flex gap-0.5">
-                                        {[...Array(5)].map((_, i) => (
-                                          <Star
-                                            key={i}
-                                            className={`h-3 w-3 ${
-                                              i < review.rating
-                                                ? "fill-brand-orange text-brand-orange"
-                                                : "text-gray-300"
-                                            }`}
-                                          />
-                                        ))}
+                                    <div>
+                                      <div className="font-medium text-gray-900">
+                                        {review.userName}
                                       </div>
-                                      <span className="text-xs text-gray-500">
-                                        {new Date(
-                                          review.createdAt
-                                        ).toLocaleDateString("ko-KR")}
-                                      </span>
+                                      <div className="flex items-center gap-2">
+                                        <div className="flex gap-0.5">
+                                          {[...Array(5)].map((_, i) => (
+                                            <Star
+                                              key={i}
+                                              className={`h-3 w-3 ${
+                                                i < review.rating
+                                                  ? "fill-brand-orange text-brand-orange"
+                                                  : "text-gray-300"
+                                              }`}
+                                            />
+                                          ))}
+                                        </div>
+                                        <span className="text-xs text-gray-500">
+                                          {new Date(
+                                            review.createdAt
+                                          ).toLocaleDateString("ko-KR")}
+                                        </span>
+                                      </div>
                                     </div>
                                   </div>
+
+                                  {/* 수정/삭제 버튼 (본인 리뷰만) */}
+                                  {isMyReview && (
+                                    <div className="flex gap-2">
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                          setEditingReviewId(review.reviewId)
+                                        }
+                                        className="text-xs hover:text-brand-orange">
+                                        수정
+                                      </Button>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                          handleReviewDelete(review.reviewId)
+                                        }
+                                        className="text-xs hover:text-brand-orange">
+                                        삭제
+                                      </Button>
+                                    </div>
+                                  )}
                                 </div>
 
-                                {/* 수정/삭제 버튼 (본인 리뷰만) */}
-                                {isMyReview && (
+                                {/* 리뷰 내용 - 키워드 하이라이트 */}
+                                <p className="text-sm text-gray-700">
+                                  {highlightKeywords.length > 0 ? (
+                                    <>
+                                      {review.content
+                                        .split(
+                                          new RegExp(
+                                            `(${highlightKeywords
+                                              .map((k: string) =>
+                                                k.replace(
+                                                  /[.*+?^${}()|[\]\\]/g,
+                                                  "\\$&"
+                                                )
+                                              )
+                                              .join("|")})`,
+                                            "gi"
+                                          )
+                                        )
+                                        .map((part: string, i: number) => {
+                                          const isHighlighted =
+                                            highlightKeywords.some(
+                                              (k: string) =>
+                                                k.toLowerCase() ===
+                                                part.toLowerCase()
+                                            );
+                                          return isHighlighted ? (
+                                            <mark
+                                              key={i}
+                                              className="bg-yellow-200 px-1 rounded">
+                                              {part}
+                                            </mark>
+                                          ) : (
+                                            <span key={i}>{part}</span>
+                                          );
+                                        })}
+                                    </>
+                                  ) : (
+                                    review.content
+                                  )}
+                                </p>
+
+                                {/* 리뷰 이미지 */}
+                                {review.images && review.images.length > 0 && (
                                   <div className="flex gap-2">
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() =>
-                                        setEditingReviewId(review.reviewId)
-                                      }
-                                      className="text-xs hover:text-brand-orange">
-                                      수정
-                                    </Button>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() =>
-                                        handleReviewDelete(review.reviewId)
-                                      }
-                                      className="text-xs hover:text-brand-orange">
-                                      삭제
-                                    </Button>
+                                    {review.images.map((img, idx) => (
+                                      <ImageWithFallback
+                                        key={idx}
+                                        src={img}
+                                        alt={`리뷰 이미지 ${idx + 1}`}
+                                        className="h-20 w-20 rounded border border-gray-200 object-cover"
+                                      />
+                                    ))}
                                   </div>
                                 )}
-                              </div>
 
-                              {/* 리뷰 내용 - 키워드 하이라이트 */}
-                              <p className="text-sm text-gray-700">
-                                {highlightKeywords.length > 0 ? (
-                                  <>
-                                    {review.content
-                                      .split(
-                                        new RegExp(
-                                          `(${highlightKeywords
-                                            .map((k: string) =>
-                                              k.replace(
-                                                /[.*+?^${}()|[\]\\]/g,
-                                                "\\$&"
-                                              )
-                                            )
-                                            .join("|")})`,
-                                          "gi"
-                                        )
-                                      )
-                                      .map((part: string, i: number) => {
-                                        const isHighlighted =
-                                          highlightKeywords.some(
-                                            (k: string) =>
-                                              k.toLowerCase() ===
-                                              part.toLowerCase()
-                                          );
-                                        return isHighlighted ? (
-                                          <mark
-                                            key={i}
-                                            className="bg-yellow-200 px-1 rounded">
-                                            {part}
-                                          </mark>
-                                        ) : (
-                                          <span key={i}>{part}</span>
-                                        );
-                                      })}
-                                  </>
-                                ) : (
-                                  review.content
-                                )}
-                              </p>
-
-                              {/* 리뷰 이미지 */}
-                              {review.images && review.images.length > 0 && (
-                                <div className="flex gap-2">
-                                  {review.images.map((img, idx) => (
-                                    <ImageWithFallback
-                                      key={idx}
-                                      src={img}
-                                      alt={`리뷰 이미지 ${idx + 1}`}
-                                      className="h-20 w-20 rounded border border-gray-200 object-cover"
-                                    />
-                                  ))}
-                                </div>
-                              )}
-
-                              {/* 도움이 됨 버튼 */}
-                              <div className="flex items-center gap-2">
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() =>
-                                    handleHelpfulToggle(review.reviewId)
-                                  }
-                                  className={`text-xs font-semibold flex items-center gap-1.5 ${
-                                    review.isHelpful
-                                      ? "!bg-brand-sub/10 !border-brand-sub !text-brand-sub hover:!bg-brand-sub/5"
-                                      : "!text-brand-sub !border-brand-sub hover:!text-brand-sub hover:!bg-brand-sub/30"
-                                  }  
-                                  }`}>
-                                  <Heart
-                                    className={`w-3.5 h-3.5 transition-all ${
+                                {/* 도움이 됨 버튼 */}
+                                <div className="flex items-center gap-2">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                      handleHelpfulToggle(review.reviewId)
+                                    }
+                                    className={`text-xs font-semibold flex items-center gap-1.5 ${
                                       review.isHelpful
-                                        ? "fill-brand-sub text-brand-sub"
-                                        : ""
-                                    }`}
-                                  />
-                                  도움돼요
-                                  {review.helpful > 0 && (
-                                    <span className="font-medium">
-                                      {review.helpful}
-                                    </span>
-                                  )}
-                                </Button>
+                                        ? "!bg-brand-sub/10 !border-brand-sub !text-brand-sub hover:!bg-brand-sub/5"
+                                        : "!text-brand-sub !border-brand-sub hover:!text-brand-sub hover:!bg-brand-sub/30"
+                                    }  
+                                  }`}>
+                                    <Heart
+                                      className={`w-3.5 h-3.5 transition-all ${
+                                        review.isHelpful
+                                          ? "fill-brand-sub text-brand-sub"
+                                          : ""
+                                      }`}
+                                    />
+                                    도움돼요
+                                    {review.helpful > 0 && (
+                                      <span className="font-medium">
+                                        {review.helpful}
+                                      </span>
+                                    )}
+                                  </Button>
+                                </div>
                               </div>
-                            </div>
-                          </Card>
-                        );
-                      })}
+                            </Card>
+                          );
+                        })}
                       </div>
                     )}
-
                   </>
                 ) : (
                   <Card className="border-gray-200 p-6 text-sm text-gray-600">
