@@ -373,7 +373,7 @@ export function ProductDetailPage() {
     const map: Record<string, string[]> = {};
 
     // AI가 실제로 분석한 topics만 수집
-    reviewsData.forEach((review: Review) => {
+    reviewsData.forEach((review) => {
       // categories가 없거나 신뢰도가 낮으면 제외
       if (!review.categories) {
         return;
@@ -399,20 +399,20 @@ export function ProductDetailPage() {
       map[review.reviewId] = topics;
 
       // 각 topic별 카운트 증가
-      topics.forEach((topic: string) => {
+      topics.forEach((topic) => {
         counts[topic] = (counts[topic] ?? 0) + 1;
       });
     });
 
     // count > 0인 topic만 반환 (리뷰 개수 내림차순 정렬)
-    const sortedTopics = Object.keys(counts).sort((a: string, b: string) => {
+    const sortedTopics = Object.keys(counts).sort((a, b) => {
       const countDiff = counts[b] - counts[a]; // 개수 많은 순
       if (countDiff !== 0) return countDiff;
       return a.localeCompare(b, 'ko'); // 개수 같으면 가나다순
     });
 
     return {
-      tagCounts: sortedTopics.map((topic: string) => ({
+      tagCounts: sortedTopics.map((topic) => ({
         id: topic,
         label: topic,
         count: counts[topic],
