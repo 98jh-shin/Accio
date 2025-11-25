@@ -1329,7 +1329,7 @@ export function AISearchPage({
     },
     [
       conversationList,
-      currentUser,
+      currentUser?.id,
       fetchConversationList,
       isRestoringState,
       prevConversationIndex,
