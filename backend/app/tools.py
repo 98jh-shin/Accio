@@ -502,6 +502,41 @@ SHOPPING_TOOLS = [
                 }
             }
         }
+    },
+    {
+        "toolSpec": {
+            "name": "search_policy",
+            "description": """쇼핑몰 정책을 검색합니다. 반품, 환불, 교환, 배송, 결제, 취소 등 쇼핑몰 이용 규정에 관한 질문에 답변할 때 사용하세요.
+
+**사용 예시**:
+- "반품은 언제까지 가능한가요?" → query: "반품 기간"
+- "배송비는 얼마인가요?" → query: "배송비"
+- "환불은 어떻게 받나요?" → query: "환불 방법"
+- "교환 가능한가요?" → query: "교환 조건"
+- "불량품 받았어요" → query: "불량 상품 처리"
+
+**중요**: 사용자가 정책/규정 관련 질문을 하면 반드시 이 도구를 먼저 사용하여 정확한 정보를 제공하세요.""",
+            "inputSchema": {
+                "json": {
+                    "type": "object",
+                    "properties": {
+                        "query": {
+                            "type": "string",
+                            "description": "검색할 정책 내용 (예: '반품 기간', '배송비', '환불 방법')"
+                        },
+                        "category": {
+                            "type": "string",
+                            "description": "정책 카테고리 필터 (선택): '반품', '환불', '교환', '배송', '결제', '주문취소', '적립금', '쿠폰', '고객센터', '불량/오배송'"
+                        },
+                        "limit": {
+                            "type": "number",
+                            "description": "최대 결과 개수 (기본: 3)"
+                        }
+                    },
+                    "required": ["query"]
+                }
+            }
+        }
     }
 ]
 
@@ -2640,6 +2675,91 @@ class ToolHandlers:
                 "success": False
             }
 
+    async def search_policy(
+        self,
+        query: str,
+        category: Optional[str] = None,
+        limit: int = 3
+    ) -> Dict[str, Any]:
+        """쇼핑몰 정책 검색 (RAG)"""
+        try:
+            logger.info(f"[Tool] search_policy: query='{query}', category={category}, limit={limit}")
+
+            # 임베딩 서비스 초기화
+            embedding_service = BedrockEmbeddingService()
+
+            # 쿼리 임베딩 생성
+            query_embedding = embedding_service.create_embedding(query)
+            if not query_embedding:
+                return {
+                    "error": "쿼리 임베딩 생성에 실패했습니다.",
+                    "success": False
+                }
+
+            # Elasticsearch 검색 쿼리 구성
+            search_body = {
+                "size": limit,
+                "query": {
+                    "script_score": {
+                        "query": {"match_all": {}},
+                        "script": {
+                            "source": "cosineSimilarity(params.query_vector, 'embedding') + 1.0",
+                            "params": {"query_vector": query_embedding}
+                        }
+                    }
+                }
+            }
+
+            # 카테고리 필터 추가
+            if category:
+                search_body["query"]["script_score"]["query"] = {
+                    "term": {"category": category}
+                }
+
+            # Elasticsearch 검색 실행
+            response = await self.es.search(
+                index="shopping_policies",
+                body=search_body
+            )
+
+            hits = response['hits']['hits']
+
+            if not hits:
+                return {
+                    "success": True,
+                    "results": [],
+                    "message": "관련 정책을 찾을 수 없습니다. 고객센터로 문의해주세요."
+                }
+
+            # 결과 포맷팅
+            results = []
+            for hit in hits:
+                source = hit['_source']
+                score = hit['_score']
+                results.append({
+                    "category": source['category'],
+                    "title": source['title'],
+                    "content": source['content'],
+                    "keywords": source['keywords'],
+                    "score": score
+                })
+
+            logger.info(f"[Tool] search_policy: {len(results)}개 결과 찾음")
+
+            return {
+                "success": True,
+                "results": results,
+                "total": len(results),
+                "query": query
+            }
+
+        except Exception as e:
+            logger.error(f"[Tool] search_policy error: {e}", exc_info=True)
+            return {
+                "error": f"정책 검색 중 오류가 발생했습니다: {str(e)}",
+                "success": False
+            }
+
     def get_handlers_dict(self) -> Dict[str, Any]:
         """Tool 이름 → Handler 함수 매핑 반환"""
         return {
@@ -2659,5 +2779,6 @@ class ToolHandlers:
             "cancel_order": self.cancel_order,
             "request_return": self.request_return,
             "search_reviews": self.search_reviews,
-            "get_product_from_search": self.get_product_from_search
+            "get_product_from_search": self.get_product_from_search,
+            "search_policy": self.search_policy
         }
