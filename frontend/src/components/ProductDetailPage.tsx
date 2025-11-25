@@ -998,7 +998,7 @@ export function ProductDetailPage() {
                       <div className="text-sm text-gray-700">
                         총{" "}
                         <span className="font-semibold">
-                          {selectedTagLabel ? sortedReviews.length : reviewsTotal}
+                          {reviewsTotal}
                         </span>
                         개의 리뷰
                         {highlightReviewIds.length > 0 && (

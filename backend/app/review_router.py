@@ -371,8 +371,12 @@ async def get_product_reviews(
 
     # 기본 필터 조건
     base_match = {"productId": product_id, "status": "active"}
-    # 토픽 필터 조건 (선택적)
-    topic_match = {**base_match, "categories.topics": topic} if topic else base_match
+    # 토픽 필터 조건 (선택적) - 신뢰도 0.6 이상만 필터링 (topicDistribution과 일치)
+    topic_match = {
+        **base_match,
+        "categories.topics": topic,
+        "categories.confidence": {"$gte": 0.6}
+    } if topic else base_match
 
     # 3. 활성 리뷰 개수 및 평점 분포 조회 (전체 기준, 토픽 필터 무관)
     stats_pipeline = [
