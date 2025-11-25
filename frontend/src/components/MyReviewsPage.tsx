@@ -309,14 +309,14 @@ function ReviewCard({
 }: ReviewCardProps) {
   const [rating, setRating] = useState(review.rating);
   const [hoverRating, setHoverRating] = useState(0);
-  const [content, setContent] = useState(review.content);
+  const [content, setContent] = useState(review.content ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // review가 변경되면 state 업데이트
   useEffect(() => {
     setRating(review.rating);
-    setContent(review.content);
+    setContent(review.content ?? "");
     setError(null);
   }, [review.reviewId, review.rating, review.content]);
 
@@ -330,11 +330,7 @@ function ReviewCard({
       return;
     }
 
-    if (content.trim().length < 10) {
-      setError("리뷰 내용은 최소 10자 이상 작성해주세요.");
-      return;
-    }
-
+    // 내용은 선택사항 (ReviewForm과 일관성 유지)
     if (content.trim().length > 1000) {
       setError("리뷰 내용은 최대 1000자까지 작성 가능합니다.");
       return;
@@ -344,7 +340,7 @@ function ReviewCard({
       setIsSubmitting(true);
       await onSaveEdit(review.reviewId, {
         rating,
-        content: content.trim(),
+        content: content.trim() || undefined,  // 빈 문자열은 undefined로 (ReviewForm과 일관성)
       });
     } catch (err: any) {
       setError(err.response?.data?.detail || "리뷰 수정에 실패했습니다.");
@@ -599,9 +595,11 @@ function ReviewCard({
         </div>
 
         {/* 리뷰 내용 */}
-        <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
-          {review.content}
-        </p>
+        {review.content && (
+          <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
+            {review.content}
+          </p>
+        )}
 
         {/* 이미지 */}
         {review.images && review.images.length > 0 && (

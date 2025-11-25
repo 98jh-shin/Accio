@@ -2424,8 +2424,9 @@ class ToolHandlers:
 
             # MongoDB에서 상품 조회 (string 및 ObjectId fallback)
             from .utils import find_document_by_id
+            from .models import PRODUCTS_COL
 
-            product = await find_document_by_id(self.db, "products_v3", product_id)
+            product = await find_document_by_id(self.db, PRODUCTS_COL, product_id)
 
             if not product:
                 return {

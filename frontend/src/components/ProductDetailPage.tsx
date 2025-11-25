@@ -1136,45 +1136,47 @@ export function ProductDetailPage() {
                                 </div>
 
                                 {/* 리뷰 내용 - 키워드 하이라이트 */}
-                                <p className="text-sm text-gray-700">
-                                  {highlightKeywords.length > 0 ? (
-                                    <>
-                                      {review.content
-                                        .split(
-                                          new RegExp(
-                                            `(${highlightKeywords
-                                              .map((k: string) =>
-                                                k.replace(
-                                                  /[.*+?^${}()|[\]\\]/g,
-                                                  "\\$&"
+                                {review.content && (
+                                  <p className="text-sm text-gray-700">
+                                    {highlightKeywords.length > 0 ? (
+                                      <>
+                                        {review.content
+                                          .split(
+                                            new RegExp(
+                                              `(${highlightKeywords
+                                                .map((k: string) =>
+                                                  k.replace(
+                                                    /[.*+?^${}()|[\]\\]/g,
+                                                    "\\$&"
+                                                  )
                                                 )
-                                              )
-                                              .join("|")})`,
-                                            "gi"
+                                                .join("|")})`,
+                                              "gi"
+                                            )
                                           )
-                                        )
-                                        .map((part: string, i: number) => {
-                                          const isHighlighted =
-                                            highlightKeywords.some(
-                                              (k: string) =>
-                                                k.toLowerCase() ===
-                                                part.toLowerCase()
+                                          .map((part: string, i: number) => {
+                                            const isHighlighted =
+                                              highlightKeywords.some(
+                                                (k: string) =>
+                                                  k.toLowerCase() ===
+                                                  part.toLowerCase()
+                                              );
+                                            return isHighlighted ? (
+                                              <mark
+                                                key={i}
+                                                className="bg-yellow-200 px-1 rounded">
+                                                {part}
+                                              </mark>
+                                            ) : (
+                                              <span key={i}>{part}</span>
                                             );
-                                          return isHighlighted ? (
-                                            <mark
-                                              key={i}
-                                              className="bg-yellow-200 px-1 rounded">
-                                              {part}
-                                            </mark>
-                                          ) : (
-                                            <span key={i}>{part}</span>
-                                          );
-                                        })}
-                                    </>
-                                  ) : (
-                                    review.content
-                                  )}
-                                </p>
+                                          })}
+                                      </>
+                                    ) : (
+                                      review.content
+                                    )}
+                                  </p>
+                                )}
 
                                 {/* 리뷰 이미지 */}
                                 {review.images && review.images.length > 0 && (
