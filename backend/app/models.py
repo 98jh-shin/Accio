@@ -32,6 +32,12 @@ async def ensure_indexes(db: AsyncIOMotorDatabase):
     await db[REVIEWS_COL].create_index("status")  # 활성 리뷰 필터링용
     await db[REVIEWS_COL].create_index([("productId", 1), ("status", 1)])  # 복합 인덱스
 
+    # 판매자 상품 관리 인덱스 (성능 최적화)
+    await db[PRODUCTS_COL].create_index("sellerId")  # 판매자별 상품 조회용
+    await db[PRODUCTS_COL].create_index([("sellerId", 1), ("created_at", -1)])  # 판매자별 최신순 정렬
+    await db[PRODUCTS_COL].create_index([("sellerId", 1), ("stock", 1)])  # 판매자별 재고 필터링
+    await db[PRODUCTS_COL].create_index([("sellerId", 1), ("category1", 1)])  # 판매자별 카테고리 필터링
+
     try:
         await db[CARTS_COL].drop_index("user_item_options")
     except OperationFailure:
