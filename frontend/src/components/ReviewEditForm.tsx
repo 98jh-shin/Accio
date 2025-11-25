@@ -16,7 +16,7 @@ interface ReviewEditFormProps {
 export function ReviewEditForm({ review, onSubmit, onCancel }: ReviewEditFormProps) {
   const [rating, setRating] = useState(review.rating);
   const [hoverRating, setHoverRating] = useState(0);
-  const [content, setContent] = useState(review.content);
+  const [content, setContent] = useState(review.content || "");
   const [images, setImages] = useState<string[]>(review.images || []);
   const [uploadingImages, setUploadingImages] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -37,11 +37,6 @@ export function ReviewEditForm({ review, onSubmit, onCancel }: ReviewEditFormPro
       return;
     }
 
-    if (content.trim().length < 10) {
-      setError("리뷰 내용은 최소 10자 이상 작성해주세요.");
-      return;
-    }
-
     if (content.trim().length > 1000) {
       setError("리뷰 내용은 최대 1000자까지 작성 가능합니다.");
       return;
@@ -51,7 +46,7 @@ export function ReviewEditForm({ review, onSubmit, onCancel }: ReviewEditFormPro
       setIsSubmitting(true);
       await onSubmit({
         rating,
-        content: content.trim(),
+        content: content.trim() || undefined,
         images: images,
       });
     } catch (err: any) {
@@ -180,17 +175,16 @@ export function ReviewEditForm({ review, onSubmit, onCancel }: ReviewEditFormPro
         {/* 리뷰 내용 */}
         <div className="space-y-2">
           <label className="block text-sm font-medium text-gray-700">
-            리뷰 내용 <span className="text-red-500">*</span>
+            리뷰 내용 <span className="text-gray-400">(선택)</span>
           </label>
           <Textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="상품에 대한 솔직한 리뷰를 작성해주세요. (최소 10자, 최대 1000자)"
+            placeholder="상품에 대한 솔직한 리뷰를 작성해주세요. (선택사항)"
             className="min-h-[120px] resize-none"
             maxLength={1000}
           />
-          <div className="flex justify-between text-xs text-gray-500">
-            <span>최소 10자 이상 작성해주세요</span>
+          <div className="flex justify-end text-xs text-gray-500">
             <span>{content.length} / 1000</span>
           </div>
         </div>

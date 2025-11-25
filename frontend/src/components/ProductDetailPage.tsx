@@ -161,10 +161,13 @@ export function ProductDetailPage() {
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewsData, setReviewsData] = useState<Review[]>([]);
   const [reviewsTotal, setReviewsTotal] = useState(0); // API에서 반환하는 전체 리뷰 개수
+  const [reviewPage, setReviewPage] = useState(1); // 현재 페이지
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
   const [selectedReviewTag, setSelectedReviewTag] = useState<string | null>(
     null
   );
+
+  const REVIEWS_PER_PAGE = 10;
 
   // 리뷰 카테고리 스크롤 ref
   const categoryScrollRef = useRef<HTMLDivElement>(null);
@@ -430,8 +433,13 @@ export function ProductDetailPage() {
           "helpful": "helpful",
         };
         const apiSort = sortMap[reviewSortOption] || "rating_high";
+        const offset = (reviewPage - 1) * REVIEWS_PER_PAGE;
 
-        const response = await getProductReviews(productId, { sort: apiSort });
+        const response = await getProductReviews(productId, {
+          sort: apiSort,
+          limit: REVIEWS_PER_PAGE,
+          offset,
+        });
         setReviewsData(response.reviews);
         setReviewsTotal(response.total);
         setRatingDistribution(response.ratingDistribution || []);
@@ -444,7 +452,7 @@ export function ProductDetailPage() {
     };
 
     void loadReviews();
-  }, [productId, reviewSortOption]);
+  }, [productId, reviewSortOption, reviewPage]);
 
   useEffect(() => {
     setSelectedReviewTag(null);
@@ -1041,25 +1049,31 @@ export function ProductDetailPage() {
                     {/* 리뷰 정렬 옵션 */}
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 px-4 py-3">
                       <div className="text-sm text-gray-700">
-                        총{" "}
-                        <span className="font-semibold">
-                          {sortedReviews.length}
-                        </span>
-                        개의 리뷰
+                        {selectedTagLabel ? (
+                          <>
+                            <span className="font-semibold">{sortedReviews.length}</span>
+                            <span className="text-gray-500">/{reviewsTotal}</span>개
+                            <span className="ml-1 text-gray-500">
+                              ({selectedTagLabel})
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            총 <span className="font-semibold">{reviewsTotal}</span>개의 리뷰
+                          </>
+                        )}
                         {highlightReviewIds.length > 0 && (
                           <span className="ml-2 text-blue-600">
                             (AI 추천 {highlightReviewIds.length}개)
                           </span>
                         )}
-                        {selectedTagLabel && (
-                          <span className="ml-2 text-gray-500">
-                            ({selectedTagLabel} 태그 필터 적용 중)
-                          </span>
-                        )}
                       </div>
                       <select
                         value={reviewSortOption}
-                        onChange={(e) => setReviewSortOption(e.target.value)}
+                        onChange={(e) => {
+                          setReviewSortOption(e.target.value);
+                          setReviewPage(1); // 정렬 변경 시 첫 페이지로
+                        }}
                         className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
                         {/* AI 질문이 있을 때만 AI 관련순 옵션 표시 */}
                         {highlightReviewIds.length > 0 && (
@@ -1079,7 +1093,7 @@ export function ProductDetailPage() {
                       </Card>
                     ) : (
                       <div className="space-y-4">
-                        {sortedReviews.map((review, idx) => {
+                        {sortedReviews.map((review) => {
                           const isHighlighted =
                             highlightedReviews.has(review.reviewId) ||
                             highlightReviewIds.includes(review.reviewId);
@@ -1263,6 +1277,67 @@ export function ProductDetailPage() {
                             </Card>
                           );
                         })}
+                      </div>
+                    )}
+
+                    {/* 페이지네이션 */}
+                    {reviewsTotal > REVIEWS_PER_PAGE && (
+                      <div className="flex items-center justify-center gap-1 pt-4">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setReviewPage((p) => Math.max(1, p - 1))}
+                          disabled={reviewPage === 1}
+                          className="h-8 w-8 p-0">
+                          <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        {(() => {
+                          const totalPages = Math.ceil(reviewsTotal / REVIEWS_PER_PAGE);
+                          const pages: (number | "...")[] = [];
+
+                          if (totalPages <= 7) {
+                            // 7페이지 이하면 모두 표시
+                            for (let i = 1; i <= totalPages; i++) pages.push(i);
+                          } else {
+                            // 7페이지 초과면 ...으로 축약
+                            if (reviewPage <= 4) {
+                              pages.push(1, 2, 3, 4, 5, "...", totalPages);
+                            } else if (reviewPage >= totalPages - 3) {
+                              pages.push(1, "...", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
+                            } else {
+                              pages.push(1, "...", reviewPage - 1, reviewPage, reviewPage + 1, "...", totalPages);
+                            }
+                          }
+
+                          return pages.map((page, idx) =>
+                            page === "..." ? (
+                              <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">...</span>
+                            ) : (
+                              <Button
+                                key={page}
+                                variant={reviewPage === page ? "default" : "outline"}
+                                size="sm"
+                                onClick={() => setReviewPage(page)}
+                                className={`h-8 w-8 p-0 ${
+                                  reviewPage === page ? "bg-gray-900 text-white" : ""
+                                }`}>
+                                {page}
+                              </Button>
+                            )
+                          );
+                        })()}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setReviewPage((p) =>
+                              Math.min(Math.ceil(reviewsTotal / REVIEWS_PER_PAGE), p + 1)
+                            )
+                          }
+                          disabled={reviewPage >= Math.ceil(reviewsTotal / REVIEWS_PER_PAGE)}
+                          className="h-8 w-8 p-0">
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
                       </div>
                     )}
                   </>

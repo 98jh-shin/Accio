@@ -92,7 +92,7 @@ export interface Review {
   userId: string;
   userName: string;
   rating: number;
-  content: string;
+  content?: string | null;
   images: string[];
   createdAt: string;
   updatedAt: string;
@@ -108,7 +108,7 @@ export interface Review {
 
 export interface ReviewCreateRequest {
   rating: number;
-  content: string;
+  content?: string;
   images?: string[];
 }
 
