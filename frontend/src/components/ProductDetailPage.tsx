@@ -1049,22 +1049,19 @@ export function ProductDetailPage() {
                     {/* 리뷰 정렬 옵션 */}
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 px-4 py-3">
                       <div className="text-sm text-gray-700">
-                        {selectedTagLabel ? (
-                          <>
-                            <span className="font-semibold">{sortedReviews.length}</span>
-                            <span className="text-gray-500">/{reviewsTotal}</span>개
-                            <span className="ml-1 text-gray-500">
-                              ({selectedTagLabel})
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            총 <span className="font-semibold">{reviewsTotal}</span>개의 리뷰
-                          </>
-                        )}
+                        총{" "}
+                        <span className="font-semibold">
+                          {selectedTagLabel ? sortedReviews.length : reviewsTotal}
+                        </span>
+                        개의 리뷰
                         {highlightReviewIds.length > 0 && (
                           <span className="ml-2 text-blue-600">
                             (AI 추천 {highlightReviewIds.length}개)
+                          </span>
+                        )}
+                        {selectedTagLabel && (
+                          <span className="ml-2 text-gray-500">
+                            ({selectedTagLabel} 태그 필터 적용 중)
                           </span>
                         )}
                       </div>
