@@ -621,49 +621,77 @@ export function AdminPage() {
         <nav className="space-y-1 p-4 ">
           <button
             onClick={() => setActiveMenu("dashboard")}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-orange-200`}>
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
+              activeMenu === "dashboard"
+                ? "bg-orange-200 text-gray-900"
+                : "text-gray-700 hover:bg-orange-200"
+            }`}>
             <Home className="h-5 w-5" />
             대시보드
           </button>
 
           <button
             onClick={() => setActiveMenu("reports")}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-orange-200`}>
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
+              activeMenu === "reports"
+                ? "bg-orange-200 text-gray-900"
+                : "text-gray-700 hover:bg-orange-200"
+            }`}>
             <BarChart3 className="h-5 w-5" />
             리포트
           </button>
 
           <button
             onClick={() => setActiveMenu("products")}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-orange-200`}>
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
+              activeMenu === "products"
+                ? "bg-orange-200 text-gray-900"
+                : "text-gray-700 hover:bg-orange-200"
+            }`}>
             <Package className="h-5 w-5" />
             상품 관리
           </button>
 
           <button
             onClick={() => setActiveMenu("orders")}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-orange-200`}>
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
+              activeMenu === "orders"
+                ? "bg-orange-200 text-gray-900"
+                : "text-gray-700 hover:bg-orange-200"
+            }`}>
             <ShoppingCart className="h-5 w-5" />
             주문 관리
           </button>
 
           <button
             onClick={() => setActiveMenu("claims")}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-orange-200`}>
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
+              activeMenu === "claims"
+                ? "bg-orange-200 text-gray-900"
+                : "text-gray-700 hover:bg-orange-200"
+            }`}>
             <Package className="h-5 w-5" />
             취소/반품 관리
           </button>
 
           <button
             onClick={() => setActiveMenu("promotions")}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-orange-200`}>
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
+              activeMenu === "promotions"
+                ? "bg-orange-200 text-gray-900"
+                : "text-gray-700 hover:bg-orange-200"
+            }`}>
             <Tag className="h-5 w-5" />
             프로모션
           </button>
 
           <button
             onClick={() => setActiveMenu("settings")}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-orange-200`}>
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium transition-colors ${
+              activeMenu === "settings"
+                ? "bg-orange-200 text-gray-900"
+                : "text-gray-700 hover:bg-orange-200"
+            }`}>
             <Settings className="h-5 w-5" />
             설정
           </button>

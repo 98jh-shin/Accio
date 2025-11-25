@@ -293,7 +293,7 @@ export function OrderManagementTab() {
           <>
             <div className="overflow-x-auto custom-scrollbar">
               <table className="w-full">
-                <thead className="border-b border-gray-200 bg-brand-main">
+                <thead className=" border-b border-gray-200 bg-gray-50">
                   <tr>
                     <th className="px-6 py-3 text-left text-sm font-semibold text-gray-900">
                       주문번호
@@ -534,7 +534,7 @@ const OrderDetailModal = ({
             닫기
           </Button>
           <Button
-            className="bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600"
+            className="bg-brand-orange text-white hover:from-purple-600 hover:to-pink-600"
             onClick={() => onChangeStatus(order._id, nextStatus)}
             disabled={isUpdating || nextStatus === order.status}>
             {isUpdating ? "저장 중..." : "상태 업데이트"}

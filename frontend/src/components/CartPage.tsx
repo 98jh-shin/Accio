@@ -387,12 +387,12 @@ export function CartPage() {
                   value={couponCode}
                   onChange={(event) => setCouponCode(event.target.value)}
                   placeholder="쿠폰 코드 입력"
-                  className="h-10"
+                  className="h-10 border-gray-200"
                 />
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10 bg-brand-main"
+                  className="h-10 bg-brand-main !border-gray-200"
                   onClick={applyCoupon}>
                   적용
                 </Button>

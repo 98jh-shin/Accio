@@ -429,7 +429,9 @@ export function ClaimManagementTab({
                           </h4>
                           <div className="space-y-3">
                             {claim.items.map((item, idx) => (
-                              <div key={idx} className="flex gap-3 bg-white p-3 rounded">
+                              <div
+                                key={idx}
+                                className="flex gap-3 bg-white p-3 rounded">
                                 {item.image_url && (
                                   <img
                                     src={item.image_url}
@@ -442,13 +444,17 @@ export function ClaimManagementTab({
                                     {item.product_name}
                                   </p>
                                   <p className="text-xs text-gray-500">
-                                    {item.quantity}개 · {item.price.toLocaleString()}원
+                                    {item.quantity}개 ·{" "}
+                                    {item.price.toLocaleString()}원
                                   </p>
-                                  {(item.selected_color || item.selected_size) && (
+                                  {(item.selected_color ||
+                                    item.selected_size) && (
                                     <p className="text-xs text-gray-500">
                                       {item.selected_color &&
                                         `색상: ${item.selected_color}`}
-                                      {item.selected_color && item.selected_size && " · "}
+                                      {item.selected_color &&
+                                        item.selected_size &&
+                                        " · "}
                                       {item.selected_size &&
                                         `사이즈: ${item.selected_size}`}
                                     </p>
@@ -500,7 +506,9 @@ export function ClaimManagementTab({
                         {/* 환불 금액 및 버튼 */}
                         <div className="flex items-center justify-between bg-white p-4 rounded border-t">
                           <div>
-                            <span className="text-sm text-gray-600">환불 금액</span>
+                            <span className="text-sm text-gray-600">
+                              환불 금액
+                            </span>
                             <p className="text-lg font-semibold text-gray-900">
                               {claim.refund_amount.toLocaleString()}원
                             </p>
