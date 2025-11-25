@@ -108,10 +108,6 @@ class GeminiClient:
             if response is None:
                 return None
 
-            # 응답 디버깅
-            logger.info(f"[Gemini Image] Response object: {response}")
-            logger.info(f"[Gemini Image] Response candidates: {response.candidates if hasattr(response, 'candidates') else 'N/A'}")
-
             # 텍스트 추출 시도
             result = None
             try:
