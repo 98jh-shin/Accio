@@ -3,8 +3,30 @@ from typing import List, Dict, Optional
 import os
 import traceback
 import logging
+import base64
 
 logger = logging.getLogger(__name__)
+
+# 이미지 분석 프롬프트 (캐릭터/브랜드 식별 전용 - 간결)
+IMAGE_ANALYSIS_PROMPT = """이미지에서 캐릭터, IP, 브랜드를 식별해주세요.
+
+## 응답 규칙
+- 캐릭터/IP가 있으면: 캐릭터명 (작품/시리즈명)
+- 브랜드 상품이면: 브랜드명 상품종류
+- 일반 상품이면: 상품종류 + 주요 특징
+
+## 한국 캐릭터 참고
+뽀로로, 타요, 핑크퐁, 하츄핑, 캐치티니핑, 또봇, 헬로카봇, 콩순이, 시크릿쥬쥬, 로보카폴리
+
+## 일본/글로벌 캐릭터 참고
+포켓몬, 짱구, 도라에몽, 원피스, 귀멸의 칼날, 산리오, 디즈니, 마블, 레고
+
+## 응답 형식 (한 줄로 간결하게)
+예시: "하츄핑 (캐치티니핑)"
+예시: "피카츄 (포켓몬)"
+예시: "나이키 운동화"
+예시: "분홍색 봉제인형"
+"""
 
 # LLM Temperature 설정
 INTENT_TEMPERATURE = 0.3  # Intent 파악은 일관성이 중요
@@ -18,6 +40,106 @@ class GeminiClient:
         """제미나이 클라이언트 초기화 (새 SDK)"""
         self.client = genai.Client(api_key=api_key)
         self.model_name = model_name
+
+    async def analyze_image(
+        self,
+        image_bytes: bytes,
+        mime_type: str = "image/jpeg"
+    ) -> Optional[str]:
+        """
+        이미지 분석 (캐릭터/브랜드 인식 강화)
+
+        Args:
+            image_bytes: 이미지 바이너리 데이터
+            mime_type: 이미지 MIME 타입 (image/jpeg, image/png 등)
+
+        Returns:
+            분석 결과 텍스트 또는 None (실패 시)
+        """
+        try:
+            # 입력 검증
+            if not image_bytes:
+                logger.warning("[Gemini Image] Empty image_bytes received")
+                return None
+
+            logger.info(f"[Gemini Image] Starting image analysis, size={len(image_bytes)} bytes, type={mime_type}")
+
+            # Base64 인코딩
+            image_b64 = base64.b64encode(image_bytes).decode('utf-8')
+
+            # 멀티모달 컨텐츠 구성
+            parts = [
+                {"text": IMAGE_ANALYSIS_PROMPT},
+                {
+                    "inline_data": {
+                        "mime_type": mime_type,
+                        "data": image_b64
+                    }
+                }
+            ]
+
+            # API 호출 (503 에러 시 재시도)
+            import asyncio
+            max_retries = 3
+            response = None
+
+            for attempt in range(max_retries):
+                try:
+                    response = self.client.models.generate_content(
+                        model=self.model_name,
+                        contents={"role": "user", "parts": parts},
+                        config={
+                            "temperature": 0.3,
+                            "max_output_tokens": 4000,  # thinking 토큰 포함 여유있게
+                        }
+                    )
+                    break  # 성공하면 루프 종료
+                except Exception as api_err:
+                    if "503" in str(api_err) or "overloaded" in str(api_err).lower():
+                        if attempt < max_retries - 1:
+                            wait_time = (attempt + 1) * 2  # 2초, 4초
+                            logger.warning(f"[Gemini Image] Server overloaded, retry {attempt + 1}/{max_retries} after {wait_time}s...")
+                            await asyncio.sleep(wait_time)
+                        else:
+                            raise  # 마지막 시도면 예외 발생
+                    else:
+                        raise  # 503이 아닌 에러는 바로 발생
+
+            if response is None:
+                return None
+
+            # 응답 디버깅
+            logger.info(f"[Gemini Image] Response object: {response}")
+            logger.info(f"[Gemini Image] Response candidates: {response.candidates if hasattr(response, 'candidates') else 'N/A'}")
+
+            # 텍스트 추출 시도
+            result = None
+            try:
+                result = response.text
+            except Exception as text_err:
+                logger.warning(f"[Gemini Image] response.text error: {text_err}")
+                # candidates에서 직접 추출 시도
+                if response.candidates and len(response.candidates) > 0:
+                    candidate = response.candidates[0]
+                    if hasattr(candidate, 'content') and candidate.content and candidate.content.parts and len(candidate.content.parts) > 0:
+                        result = candidate.content.parts[0].text
+                        logger.info(f"[Gemini Image] Extracted from candidates: {result[:100] if result else 'None'}...")
+
+            if result:
+                logger.info(f"[Gemini Image] Analysis complete: {result[:100]}...")
+            else:
+                logger.warning("[Gemini Image] Empty response from Gemini")
+                # 안전성 필터 체크
+                if response.candidates:
+                    for i, cand in enumerate(response.candidates):
+                        logger.warning(f"[Gemini Image] Candidate {i} finish_reason: {cand.finish_reason if hasattr(cand, 'finish_reason') else 'N/A'}")
+
+            return result
+
+        except Exception as e:
+            logger.error(f"[Gemini Image] Analysis failed: {type(e).__name__}: {str(e)}")
+            logger.error(traceback.format_exc())
+            return None
 
     async def chat(
         self,

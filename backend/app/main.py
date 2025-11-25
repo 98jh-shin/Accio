@@ -25,6 +25,7 @@ from .redis_client import redis_client
 from .scheduler import start_scheduler, stop_scheduler
 from .chat_models import ChatRequest, ChatResponse
 from .vector_search_router import router as vector_search_router
+from .llm_client import llm_client as gemini_client  # Gemini 이미지 분석용
 
 # Tool Use 관련 임포트는 엔드포인트 내부에서 동적 임포트
 from .search_client import get_search_client
@@ -421,25 +422,56 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
     if user_message:
         user_content.append({"text": user_message})
 
-    # 이미지 추가
+    # 이미지 추가 (Gemini로 분석 후 텍스트로 전달)
     if chat_request.images:
         import base64
         for img_data in chat_request.images:
             try:
+                # 입력 검증
+                if not img_data.data:
+                    logger.warning("[Chat Stream] Empty image data, skipping")
+                    continue
+
                 # base64 디코딩
                 image_bytes = base64.b64decode(img_data.data)
-                # mime_type에서 format 추출 (image/jpeg -> jpeg)
-                image_format = img_data.mime_type.split("/")[1] if "/" in img_data.mime_type else "jpeg"
+                mime_type = img_data.mime_type if img_data.mime_type else "image/jpeg"
 
-                user_content.append({
-                    "image": {
-                        "format": image_format,
-                        "source": {
-                            "bytes": image_bytes
+                # Gemini로 이미지 분석 (캐릭터/브랜드 인식 강화)
+                if gemini_client:
+                    logger.info(f"[Chat Stream] Analyzing image with Gemini: size={len(image_bytes)} bytes")
+                    image_analysis = await gemini_client.analyze_image(image_bytes, mime_type)
+
+                    if image_analysis:
+                        # 분석 결과를 텍스트로 Claude에게 전달 (명확하게)
+                        user_content.append({
+                            "text": f"(사용자가 보낸 이미지를 분석한 결과: {image_analysis.strip()})"
+                        })
+                        logger.info(f"[Chat Stream] Gemini image analysis: {image_analysis}")
+                    else:
+                        # Gemini 분석 실패 시 기존 방식으로 fallback (Claude Vision)
+                        logger.warning("[Chat Stream] Gemini analysis failed, falling back to Claude Vision")
+                        image_format = mime_type.split("/")[1] if "/" in mime_type else "jpeg"
+                        user_content.append({
+                            "image": {
+                                "format": image_format,
+                                "source": {
+                                    "bytes": image_bytes
+                                }
+                            }
+                        })
+                else:
+                    # Gemini 클라이언트 없으면 기존 방식 (Claude Vision)
+                    logger.warning("[Chat Stream] Gemini client not available, using Claude Vision")
+                    image_format = mime_type.split("/")[1] if "/" in mime_type else "jpeg"
+                    user_content.append({
+                        "image": {
+                            "format": image_format,
+                            "source": {
+                                "bytes": image_bytes
+                            }
                         }
-                    }
-                })
-                logger.info(f"[Chat Stream] Image added: format={image_format}, size={len(image_bytes)} bytes")
+                    })
+                    logger.info(f"[Chat Stream] Image added (Claude Vision): format={image_format}, size={len(image_bytes)} bytes")
             except Exception as e:
                 logger.error(f"[Chat Stream] Failed to process image: {e}")
 
