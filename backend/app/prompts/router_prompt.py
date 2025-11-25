@@ -74,7 +74,13 @@ ROUTER_SYSTEM_PROMPT = """
 - **get_recently_viewed**: 최근 본 상품
   예: "최근에 본 상품", "아까 본 거"
 
-## 7. 필터링 (FILTER) - 이전 검색 결과에 조건 추가
+## 7. 리뷰 (REVIEW)
+- **search_reviews**: 현재 보고 있는 상품의 리뷰 검색 및 분석
+  예: "이 상품 리뷰 보여줘", "리뷰 분석해줘", "마감 관련 리뷰", "등산용으로 괜찮아?", "편안함 리뷰 있어?"
+  * 사용자가 현재 상품 페이지에 있을 때 사용
+  * 키워드로 리뷰 필터링 가능 (예: "마감", "내구성", "편안함")
+
+## 8. 필터링 (FILTER) - 이전 검색 결과에 조건 추가
 - **filter_mode**: 이전 대화에서 이미 상품 검색이 있었고, 추가 조건(가격, 속성)을 요청하는 경우
 
   **사용 조건 (모두 충족 시)**:
@@ -329,6 +335,34 @@ ROUTER_SYSTEM_PROMPT = """
   "tool": "get_recently_viewed",
   "queries": [],
   "reasoning": "최근 조회한 상품 목록"
+}
+
+## 리뷰 예시
+입력: "이 상품 리뷰 보여줘"
+출력:
+{
+  "category": null,
+  "tool": "search_reviews",
+  "queries": [],
+  "reasoning": "현재 보고 있는 상품의 전체 리뷰 조회"
+}
+
+입력: "마감 관련 리뷰 있어?"
+출력:
+{
+  "category": null,
+  "tool": "search_reviews",
+  "queries": ["마감"],
+  "reasoning": "현재 상품의 '마감' 키워드 관련 리뷰 검색"
+}
+
+입력: "이 신발 등산용으로 괜찮아?"
+출력:
+{
+  "category": null,
+  "tool": "search_reviews",
+  "queries": ["등산"],
+  "reasoning": "현재 상품의 등산 관련 사용 후기 검색"
 }
 
 ## 필터링 예시

@@ -383,6 +383,7 @@ export function ProductDetailPage() {
           limit: REVIEWS_PER_PAGE,
           offset,
           topic: selectedReviewTag || undefined,
+          include_ids: highlightReviewIds.length > 0 ? highlightReviewIds.join(",") : undefined,
         });
         setReviewsData(response.reviews);
         setReviewsTotal(response.total);
@@ -398,7 +399,8 @@ export function ProductDetailPage() {
     };
 
     void loadReviews();
-  }, [productId, reviewSortOption, reviewPage, selectedReviewTag]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId, reviewSortOption, reviewPage, selectedReviewTag, highlightReviewIds.join(",")]);
 
   useEffect(() => {
     setSelectedReviewTag(null);

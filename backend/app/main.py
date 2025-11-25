@@ -228,7 +228,18 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
         logger.info(f"[Chat Stream] 🔍 Received current_product_id: {chat_request.current_product_id}")
         try:
             from bson import ObjectId
-            product = await db[PRODUCTS_COL].find_one({"_id": ObjectId(chat_request.current_product_id)})
+            product_id = chat_request.current_product_id
+
+            # 먼저 string 타입으로 조회 (일반 상품)
+            product = await db[PRODUCTS_COL].find_one({"_id": product_id})
+
+            # 찾지 못하면 ObjectId 타입으로 조회 (Mock 데이터)
+            if not product:
+                try:
+                    product = await db[PRODUCTS_COL].find_one({"_id": ObjectId(product_id)})
+                except Exception:
+                    pass
+
             if product:
                 current_product_info = {
                     "id": str(product["_id"]),

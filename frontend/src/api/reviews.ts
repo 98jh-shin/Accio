@@ -34,6 +34,7 @@ export async function getProductReviews(
     offset?: number;
     sort?: "recent" | "rating_high" | "rating_low" | "helpful";
     topic?: string;
+    include_ids?: string;  // 우선 포함할 리뷰 ID 목록 (쉼표 구분)
   }
 ): Promise<ReviewListResponse> {
   const response = await axios.get<ReviewListResponse>(

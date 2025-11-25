@@ -344,6 +344,7 @@ async def get_product_reviews(
     sort: str = Query(
         "recent", description="정렬 기준: recent | rating_high | rating_low | helpful"),
     topic: Optional[str] = Query(None, description="토픽(태그) 필터"),
+    include_ids: Optional[str] = Query(None, description="우선 포함할 리뷰 ID 목록 (쉼표 구분)"),
     db: AsyncIOMotorDatabase = Depends(get_db),
     current_user: Optional[dict] = Depends(get_optional_current_user)
 ):
@@ -415,11 +416,45 @@ async def get_product_reviews(
     if topic:
         filtered_total = await db[REVIEWS_COL].count_documents(topic_match)
 
-    # 6. aggregation으로 hasContent 계산 후 정렬
+    # 6. include_ids 파싱 (우선 포함할 리뷰 ID 목록)
+    priority_review_ids = []
+    if include_ids:
+        priority_review_ids = [rid.strip() for rid in include_ids.split(",") if rid.strip()]
+
+    # 7. aggregation으로 hasContent 계산 후 정렬
     sort_dict = dict(sort_config)  # 순서 유지된 dict
 
+    # 우선 포함 리뷰가 있으면 먼저 조회
+    priority_reviews = []
+    if priority_review_ids and offset == 0:  # 첫 페이지에서만 우선 포함
+        priority_pipeline = [
+            {"$match": {**base_match, "reviewId": {"$in": priority_review_ids}}},
+            {"$addFields": {
+                "hasContent": {
+                    "$cond": [
+                        {"$gt": [
+                            {"$strLenCP": {"$trim": {"input": {"$ifNull": ["$content", ""]}}}},
+                            0
+                        ]},
+                        1,
+                        0
+                    ]
+                }
+            }}
+        ]
+        priority_reviews = await db[REVIEWS_COL].aggregate(priority_pipeline).to_list(length=len(priority_review_ids))
+
+    # 일반 리뷰 조회 (우선 포함 리뷰 제외)
+    normal_match = topic_match.copy()
+    if priority_review_ids:
+        normal_match["reviewId"] = {"$nin": priority_review_ids}
+
+    # 우선 포함 리뷰 수만큼 limit 조정
+    adjusted_limit = limit - len(priority_reviews) if priority_reviews else limit
+    adjusted_limit = max(adjusted_limit, 0)
+
     pipeline = [
-        {"$match": topic_match},  # 토픽 필터 적용
+        {"$match": normal_match},
         {"$addFields": {
             "hasContent": {
                 "$cond": [
@@ -434,10 +469,13 @@ async def get_product_reviews(
         }},
         {"$sort": sort_dict},
         {"$skip": offset},
-        {"$limit": limit}
+        {"$limit": adjusted_limit}
     ]
 
-    reviews = await db[REVIEWS_COL].aggregate(pipeline).to_list(length=limit)
+    normal_reviews = await db[REVIEWS_COL].aggregate(pipeline).to_list(length=adjusted_limit)
+
+    # 우선 포함 리뷰 + 일반 리뷰 합치기
+    reviews = priority_reviews + normal_reviews
 
     # 7. 응답 변환 (None 값 처리)
     review_responses = []
