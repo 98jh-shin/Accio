@@ -1194,13 +1194,13 @@ export function AISearchPage({
 
       // 중복 실행 방지
       if (isRestoringLatest) {
-        console.log('[restoreLatest] 이미 복원 중, 스킵');
+        console.log("[restoreLatest] 이미 복원 중, 스킵");
         return;
       }
 
       // 이미 메시지가 있으면 복원하지 않음
       if (messages.length > 0) {
-        console.log('[restoreLatest] 이미 메시지 있음, 스킵');
+        console.log("[restoreLatest] 이미 메시지 있음, 스킵");
         setIsRestoringState(false);
         return;
       }
@@ -1380,7 +1380,7 @@ export function AISearchPage({
 
   // sessionStorage에 상태 저장 (위젯 ↔ 페이지 간 대화 연속성 보장)
   useEffect(() => {
-    const stateKey = `ai-chat-state-${currentUser?.id || 'guest'}`;
+    const stateKey = `ai-chat-state-${currentUser?.id || "guest"}`;
     const stateToSave = {
       messages,
       conversationId,
@@ -1400,7 +1400,7 @@ export function AISearchPage({
     try {
       sessionStorage.setItem(stateKey, JSON.stringify(stateToSave));
     } catch (error) {
-      console.error('[sessionStorage] 상태 저장 실패:', error);
+      console.error("[sessionStorage] 상태 저장 실패:", error);
     }
   }, [
     messages,
@@ -1416,12 +1416,12 @@ export function AISearchPage({
     currentSearchQuery,
     isLoading,
     isLoadingData,
-    currentUser?.id
+    currentUser?.id,
   ]);
 
   // sessionStorage에서 상태 복원 (최우선 시도, Redis보다 빠름)
   useEffect(() => {
-    const stateKey = `ai-chat-state-${currentUser?.id || 'guest'}`;
+    const stateKey = `ai-chat-state-${currentUser?.id || "guest"}`;
 
     try {
       const saved = sessionStorage.getItem(stateKey);
@@ -1431,22 +1431,30 @@ export function AISearchPage({
         const state = JSON.parse(saved);
 
         // 중복 방지: 대화가 있고, 현재 메시지가 없을 때만 복원
-        if (state.messages && state.messages.length > 0 && messages.length === 0) {
-          console.log('[sessionStorage] 상태 복원:', state.messages.length, '개 메시지');
+        if (
+          state.messages &&
+          state.messages.length > 0 &&
+          messages.length === 0
+        ) {
+          console.log(
+            "[sessionStorage] 상태 복원:",
+            state.messages.length,
+            "개 메시지"
+          );
 
           // startTransition으로 감싸서 렌더링 우선순위 조정
           startTransition(() => {
             setMessages(state.messages || []);
-            setConversationId(state.conversationId || '');
+            setConversationId(state.conversationId || "");
             setProducts(state.products || []);
             setOrders(state.orders || []);
             setCartItems(state.cartItems || []);
             setWishlistItems(state.wishlistItems || []);
-            setContentType(state.contentType || 'idle');
+            setContentType(state.contentType || "idle");
             setMultiSearchResults(state.multiSearchResults || {});
             setMultiSearchQueries(state.multiSearchQueries || []);
-            setSelectedMultiCategory(state.selectedMultiCategory || '');
-            setCurrentSearchQuery(state.currentSearchQuery || '');
+            setSelectedMultiCategory(state.selectedMultiCategory || "");
+            setCurrentSearchQuery(state.currentSearchQuery || "");
             setIsLoading(state.isLoading || false);
             setIsLoadingData(state.isLoadingData || false);
           });
@@ -1456,7 +1464,7 @@ export function AISearchPage({
         }
       }
     } catch (error) {
-      console.error('[sessionStorage] 상태 복원 실패:', error);
+      console.error("[sessionStorage] 상태 복원 실패:", error);
     }
   }, [currentUser?.id, incomingQuery, messages.length]);
 
@@ -1865,7 +1873,7 @@ export function AISearchPage({
           {/* 주문내역 */}
           {contentType === "reorder" && (
             <div className="p-6">
-              <h2 className="mb-6 text-2xl font-semibold text-gray-900">
+              <h2 className="mb-2 text-2xl font-semibold text-gray-900">
                 주문 내역
               </h2>
 
@@ -1887,68 +1895,115 @@ export function AISearchPage({
                   <p className="text-gray-600">과거 주문 내역이 없습니다.</p>
                 </div>
               ) : (
-                <div className="space-y-4">
-                  {products.map((product) => (
-                    <Card
-                      key={`${product.order_id}-${product.id}`}
-                      className="space-y-4 border-gray-200 p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs text-gray-500">주문번호</p>
-                          <p className="font-mono text-sm text-gray-800">
-                            {product.order_id}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 text-sm text-gray-500">
-                          <RotateCcw className="h-4 w-4" />
-                          {product.order_date &&
-                            new Date(product.order_date).toLocaleDateString(
-                              "ko-KR"
-                            )}
-                        </div>
-                      </div>
+                (() => {
+                  // Group products by order_id
+                  const groupedByOrder = products.reduce((acc, product) => {
+                    const orderId = product.order_id;
+                    if (!acc[orderId]) {
+                      acc[orderId] = [];
+                    }
+                    acc[orderId].push(product);
+                    return acc;
+                  }, {} as Record<string, Product[]>);
 
-                      <Separator />
+                  return (
+                    <div className="space-y-4">
+                      {Object.entries(groupedByOrder).map(
+                        ([orderId, orderProducts]) => (
+                          <Card
+                            key={orderId}
+                            className="space-y-0 border border-gray-200 p-5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="text-xs text-gray-500">
+                                  주문번호
+                                </p>
+                                <p className="font-mono text-sm text-gray-800">
+                                  {orderId}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2 text-sm text-gray-500">
+                                <RotateCcw className="h-4 w-4" />
+                                {orderProducts[0]?.order_date &&
+                                  new Date(
+                                    orderProducts[0].order_date
+                                  ).toLocaleDateString("ko-KR")}
+                              </div>
+                            </div>
 
-                      <div className="flex gap-4 border border-gray-100 p-4 hover:bg-gray-50 transition-colors">
-                        <div
-                          className="h-20 w-20 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 cursor-pointer"
-                          onClick={() => handleProductClick(product as any)}>
-                          <ImageWithFallback
-                            src={product.image || ""}
-                            alt={product.name}
-                            className="h-full w-full object-cover"
-                          />
-                        </div>
-                        <div className="flex flex-1 flex-col justify-between">
-                          <div>
-                            <p
-                              className="text-sm font-medium text-gray-900 hover:underline cursor-pointer"
-                              onClick={() =>
-                                handleProductClick(product as any)
-                              }>
-                              {product.name}
-                            </p>
-                          </div>
-                          <div className="flex items-center justify-between mt-2">
-                            <p className="text-sm font-semibold text-gray-900">
-                              {product.price?.toLocaleString()}원
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                            <Separator />
 
-                      <div className="text-right border-t border-gray-100 pt-3">
-                        <p className="text-sm text-gray-600">
-                          총 주문금액:{" "}
-                          <span className="font-semibold text-gray-900">
-                            {product.order_amount?.toLocaleString()}원
-                          </span>
-                        </p>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
+                            {/* 주문의 모든 상품 표시 */}
+                            <div className="space-y-3">
+                              {orderProducts.map((product) => (
+                                <div
+                                  key={product.id}
+                                  className="flex gap-4 border border-gray-200 p-3 rounded hover:bg-gray-50 transition-colors">
+                                  <div
+                                    className="h-20 w-20 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 cursor-pointer"
+                                    onClick={() =>
+                                      handleProductClick(product as any)
+                                    }>
+                                    <ImageWithFallback
+                                      src={product.image || ""}
+                                      alt={product.name}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  </div>
+                                  <div className="flex flex-1 flex-col justify-between">
+                                    <div>
+                                      <p
+                                        className="text-sm font-medium text-gray-900 hover:underline cursor-pointer"
+                                        onClick={() =>
+                                          handleProductClick(product as any)
+                                        }>
+                                        {product.name}
+                                      </p>
+                                    </div>
+                                    <div className="flex items-center justify-between mt-2">
+                                      <p className="text-sm font-semibold text-gray-900">
+                                        {(
+                                          (product.price ?? 0) *
+                                          (product.quantity ?? 1)
+                                        ).toLocaleString()}
+                                        원
+                                      </p>
+                                      {product.quantity &&
+                                        product.quantity > 1 && (
+                                          <p className="text-xs text-gray-500">
+                                            {product.price?.toLocaleString()}원
+                                            × {product.quantity}
+                                          </p>
+                                        )}
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="text-right border-t border-gray-100 pt-3">
+                              <p className="text-sm text-gray-600">
+                                상품 금액:{" "}
+                                <span className="font-semibold text-gray-900">
+                                  {orderProducts
+                                    .reduce((sum, product) => {
+                                      return (
+                                        sum +
+                                        (product.price ?? 0) *
+                                          (product.quantity ?? 1)
+                                      );
+                                    }, 0)
+                                    .toLocaleString()}
+                                  원
+                                </span>
+                              </p>
+                            </div>
+                          </Card>
+                        )
+                      )}
+                    </div>
+                  );
+                })()
               )}
             </div>
           )}

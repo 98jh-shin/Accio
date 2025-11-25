@@ -632,7 +632,8 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                         "image": matched_item.get("image_url"),
                         "order_id": order.get("order_id"),
                         "order_date": order.get("created_at"),
-                        "order_amount": order.get("amount")
+                        "order_amount": order.get("amount"),
+                        "quantity": matched_item.get("quantity", 1)
                     })
             return {
                 "type": "VIEW_REORDER_OPTIONS",

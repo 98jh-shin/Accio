@@ -59,6 +59,10 @@ export interface Product {
   stock: number;
   createdAt?: string;
   detailImages?: string[];
+  order_id?: string;
+  order_date?: string;
+  order_amount?: number;
+  quantity?: number; // 주문 시 수량
 }
 
 export interface CartItem {

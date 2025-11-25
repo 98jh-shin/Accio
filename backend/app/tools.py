@@ -1477,7 +1477,6 @@ class ToolHandlers:
                                     "image_url": item.get("image_url")
                                 }
                             })
-                            break  # 주문당 1개만 매칭
 
                 if len(matching_orders) >= limit:
                     break
