@@ -1,9 +1,11 @@
 from google import genai
+from google.genai import errors as genai_errors
 from typing import List, Dict, Optional
 import os
 import traceback
 import logging
 import base64
+import asyncio
 
 logger = logging.getLogger(__name__)
 
@@ -78,8 +80,7 @@ class GeminiClient:
                 }
             ]
 
-            # API 호출 (503 에러 시 재시도)
-            import asyncio
+            # API 호출 (서버 에러 시 재시도)
             max_retries = 3
             response = None
 
@@ -94,16 +95,14 @@ class GeminiClient:
                         }
                     )
                     break  # 성공하면 루프 종료
-                except Exception as api_err:
-                    if "503" in str(api_err) or "overloaded" in str(api_err).lower():
-                        if attempt < max_retries - 1:
-                            wait_time = (attempt + 1) * 2  # 2초, 4초
-                            logger.warning(f"[Gemini Image] Server overloaded, retry {attempt + 1}/{max_retries} after {wait_time}s...")
-                            await asyncio.sleep(wait_time)
-                        else:
-                            raise  # 마지막 시도면 예외 발생
+                except genai_errors.ServerError as server_err:
+                    # 503 서버 과부하 등 재시도 가능한 에러
+                    if attempt < max_retries - 1:
+                        wait_time = (attempt + 1) * 2  # 2초, 4초
+                        logger.warning(f"[Gemini Image] Server error, retry {attempt + 1}/{max_retries} after {wait_time}s: {server_err}")
+                        await asyncio.sleep(wait_time)
                     else:
-                        raise  # 503이 아닌 에러는 바로 발생
+                        raise  # 마지막 시도면 예외 발생
 
             if response is None:
                 return None
@@ -240,13 +239,9 @@ GEMINI_API_KEY = os.getenv(
     "GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
-logger.info(f"\n{'='*60}")
-logger.info("[LLM Init] Initializing Gemini Client (New SDK)...")
-logger.info(f"[LLM Init] API Key present: {bool(GEMINI_API_KEY)}")
-if GEMINI_API_KEY:
-    logger.info(f"[LLM Init] API Key (first 10 chars): {GEMINI_API_KEY[:10]}...")
+logger.info("[LLM Init] Initializing Gemini Client...")
+logger.info(f"[LLM Init] API Key configured: {bool(GEMINI_API_KEY)}")
 logger.info(f"[LLM Init] Model: {GEMINI_MODEL}")
-logger.info(f"{'='*60}\n")
 
 if not GEMINI_API_KEY:
     logger.warning("WARNING: GEMINI_API_KEY not found in environment variables")
