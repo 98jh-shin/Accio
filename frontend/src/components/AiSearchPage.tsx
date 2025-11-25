@@ -38,6 +38,7 @@ import main2Animation from "../assets/main2.json";
 import ai_main1Animation from "../assets/ai_main1.json";
 import lastAnimation from "../assets/last.json";
 import axios from "axios";
+import { toast } from "sonner";
 import "./AiSearchPage.css";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
@@ -542,6 +543,34 @@ export function AISearchPage({
     if (!action || !action.type) return;
 
     console.log("Action received:", action, "복원 모드:", isRestoringMode);
+
+    // 위젯 모드에서 결과가 필요한 액션은 자동으로 전체 화면으로 전환
+    const AUTO_EXPAND_ACTIONS = [
+      "SEARCH",
+      "MULTISEARCH",
+      "VIEW_ORDERS",
+      "VIEW_CART",
+      "VIEW_WISHLIST",
+      "VIEW_REORDER_OPTIONS",
+    ];
+
+    if (
+      variant === "widget" &&
+      AUTO_EXPAND_ACTIONS.includes(action.type) &&
+      !isRestoringMode
+    ) {
+      // Toast 메시지 표시
+      toast.info("결과를 전체 화면에서 확인합니다");
+
+      // 짧은 지연 후 전환 (사용자가 Toast 메시지를 볼 수 있도록)
+      setTimeout(() => {
+        navigate("/aisearch");
+        // onCloseWidget 호출 제거: App.tsx에서 /aisearch일 때 자동으로 닫힘
+        // 다른 페이지로 이동 시에는 위젯이 계속 열려있음
+      }, 500);
+
+      // Action은 계속 처리되도록 (sessionStorage에 저장됨)
+    }
 
     switch (action.type) {
       case "SEARCH":
@@ -1162,6 +1191,20 @@ export function AISearchPage({
         setIsRestoringState(false);
         return;
       }
+
+      // 중복 실행 방지
+      if (isRestoringLatest) {
+        console.log('[restoreLatest] 이미 복원 중, 스킵');
+        return;
+      }
+
+      // 이미 메시지가 있으면 복원하지 않음
+      if (messages.length > 0) {
+        console.log('[restoreLatest] 이미 메시지 있음, 스킵');
+        setIsRestoringState(false);
+        return;
+      }
+
       setIsRestoringLatest(true);
       setIsRestoringState(true);
       try {
@@ -1202,7 +1245,7 @@ export function AISearchPage({
         setIsRestoringLatest(false);
       }
     },
-    [contentType, currentUser?.id]
+    [contentType, currentUser?.id, isRestoringLatest, messages.length]
   );
 
   const fetchConversationList = useCallback(async () => {
@@ -1335,6 +1378,88 @@ export function AISearchPage({
     }
   }, [currentUser?.id]);
 
+  // sessionStorage에 상태 저장 (위젯 ↔ 페이지 간 대화 연속성 보장)
+  useEffect(() => {
+    const stateKey = `ai-chat-state-${currentUser?.id || 'guest'}`;
+    const stateToSave = {
+      messages,
+      conversationId,
+      products,
+      orders,
+      cartItems,
+      wishlistItems,
+      contentType,
+      multiSearchResults,
+      multiSearchQueries,
+      selectedMultiCategory,
+      currentSearchQuery,
+      isLoading,
+      isLoadingData,
+    };
+
+    try {
+      sessionStorage.setItem(stateKey, JSON.stringify(stateToSave));
+    } catch (error) {
+      console.error('[sessionStorage] 상태 저장 실패:', error);
+    }
+  }, [
+    messages,
+    conversationId,
+    products,
+    orders,
+    cartItems,
+    wishlistItems,
+    contentType,
+    multiSearchResults,
+    multiSearchQueries,
+    selectedMultiCategory,
+    currentSearchQuery,
+    isLoading,
+    isLoadingData,
+    currentUser?.id
+  ]);
+
+  // sessionStorage에서 상태 복원 (최우선 시도, Redis보다 빠름)
+  useEffect(() => {
+    const stateKey = `ai-chat-state-${currentUser?.id || 'guest'}`;
+
+    try {
+      const saved = sessionStorage.getItem(stateKey);
+
+      // incomingQuery가 있으면 복원 스킵 (새 검색)
+      if (saved && !incomingQuery) {
+        const state = JSON.parse(saved);
+
+        // 중복 방지: 대화가 있고, 현재 메시지가 없을 때만 복원
+        if (state.messages && state.messages.length > 0 && messages.length === 0) {
+          console.log('[sessionStorage] 상태 복원:', state.messages.length, '개 메시지');
+
+          // startTransition으로 감싸서 렌더링 우선순위 조정
+          startTransition(() => {
+            setMessages(state.messages || []);
+            setConversationId(state.conversationId || '');
+            setProducts(state.products || []);
+            setOrders(state.orders || []);
+            setCartItems(state.cartItems || []);
+            setWishlistItems(state.wishlistItems || []);
+            setContentType(state.contentType || 'idle');
+            setMultiSearchResults(state.multiSearchResults || {});
+            setMultiSearchQueries(state.multiSearchQueries || []);
+            setSelectedMultiCategory(state.selectedMultiCategory || '');
+            setCurrentSearchQuery(state.currentSearchQuery || '');
+            setIsLoading(state.isLoading || false);
+            setIsLoadingData(state.isLoadingData || false);
+          });
+
+          // sessionStorage 복원 성공 시 Redis 복원 스킵
+          ignoreAutoRestoreRef.current = true;
+        }
+      }
+    } catch (error) {
+      console.error('[sessionStorage] 상태 복원 실패:', error);
+    }
+  }, [currentUser?.id, incomingQuery, messages.length]);
+
   // 상태 복원 (새로고침/뒤로가기 재진입 시 자동, 새 검색 진입 시 스킵)
   useEffect(() => {
     // currentUser가 로드되지 않았으면 대기 (로그인 체크 완료 후 실행)
@@ -1352,10 +1477,15 @@ export function AISearchPage({
       setIsRestoringState(false);
       return;
     }
+    // 중복 방지: 이미 메시지가 있으면 복원하지 않음
+    if (messages.length > 0) {
+      setIsRestoringState(false);
+      return;
+    }
     // 새로고침/뒤로가기 등 state가 없을 때만 자동 복원
     // currentUser가 null이면 guest, 객체면 로그인 사용자
     restoreLatest(true);
-  }, [incomingQuery, restoreLatest, currentUser]);
+  }, [incomingQuery, currentUser, messages.length, restoreLatest]);
 
   // 채팅 영역 상단 스크롤 시 이전 대화 자동 로드
   useEffect(() => {
@@ -1465,6 +1595,12 @@ export function AISearchPage({
   useEffect(() => {
     const state = location.state as { query?: string } | null;
     if (state?.query) {
+      // query 추출 (state 초기화 전에)
+      const queryToSearch = state.query;
+
+      // state 초기화를 먼저 실행 (재실행 방지)
+      navigate(location.pathname, { replace: true, state: {} });
+
       // 새 검색 요청이 들어오면 화면을 초기화하고 새 검색만 실행 (이전 대화는 버튼으로 수동 복원)
       setMessages([]);
       setConversationId("");
@@ -1473,14 +1609,15 @@ export function AISearchPage({
       setSelectedMultiCategory("");
       setContentType("idle");
       setDataError(null);
-      setCurrentSearchQuery(state.query);
+      setCurrentSearchQuery(queryToSearch);
       ignoreAutoRestoreRef.current = true; // 이후 자동 복원 금지
-      // location.state에서 전달된 검색어로 AI 챗 실행
-      handleSearchStream(state.query); // 스트리밍 버전 사용
-      // state 초기화 (뒤로가기 시 중복 실행 방지)
-      navigate(location.pathname, { replace: true, state: {} });
+
+      // 다음 틱에 검색 실행 (state 초기화 후)
+      setTimeout(() => {
+        handleSearchStream(queryToSearch);
+      }, 0);
     }
-  }, [location, restoreLatest]);
+  }, [location.pathname, location.state]);
 
   const isWidget = variant === "widget";
 
