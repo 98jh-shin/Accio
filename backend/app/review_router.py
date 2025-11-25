@@ -359,18 +359,23 @@ async def get_product_reviews(
     })
 
     # 4. aggregation으로 hasContent 계산 후 정렬
+    sort_dict = dict(sort_config)  # 순서 유지된 dict
+
     pipeline = [
         {"$match": {"productId": product_id, "status": "active"}},
         {"$addFields": {
             "hasContent": {
-                "$and": [
-                    {"$ne": ["$content", None]},
-                    {"$ne": ["$content", ""]},
-                    {"$gt": [{"$strLenCP": {"$ifNull": ["$content", ""]}}, 0]}
+                "$cond": [
+                    {"$gt": [
+                        {"$strLenCP": {"$trim": {"input": {"$ifNull": ["$content", ""]}}}},
+                        0
+                    ]},
+                    1,
+                    0
                 ]
             }
         }},
-        {"$sort": {field: direction for field, direction in sort_config}},
+        {"$sort": sort_dict},
         {"$skip": offset},
         {"$limit": limit}
     ]

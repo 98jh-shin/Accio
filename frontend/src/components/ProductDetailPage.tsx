@@ -265,7 +265,7 @@ export function ProductDetailPage() {
     return found ? found.label : null;
   }, [tagCounts, selectedReviewTag]);
 
-  // 리뷰 정렬 (하이라이트 우선 + 사용자 선택 옵션)
+  // 리뷰 정렬 (하이라이트만 상단, 나머지는 백엔드 순서 유지)
   const sortedReviews = useMemo(() => {
     if (!reviewsData || reviewsData.length === 0) return [];
 
@@ -285,46 +285,22 @@ export function ProductDetailPage() {
       ...Array.from(highlightedReviews),
     ]);
 
+    // 하이라이트 리뷰가 없으면 백엔드 순서 그대로 반환
+    if (highlightSet.size === 0) {
+      return filteredByTag;
+    }
+
+    // 하이라이트 리뷰만 상단에 분리, 나머지는 백엔드 순서 유지
     const highlighted = filteredByTag.filter((r) =>
       highlightSet.has(r.reviewId)
     );
     const normal = filteredByTag.filter((r) => !highlightSet.has(r.reviewId));
 
-    const sortFunction = (a: any, b: any) => {
-      switch (reviewSortOption) {
-        case "rating_high":
-          return (b.rating || 0) - (a.rating || 0);
-        case "rating_low":
-          return (a.rating || 0) - (b.rating || 0);
-        case "newest":
-          return (b.date || "").localeCompare(a.date || "");
-        case "helpful":
-          return (b.helpful || 0) - (a.helpful || 0);
-        case "ai":
-          // AI 관련 정렬(reviewIds 배열 순서) 처리
-          const indexA = highlightReviewIds.indexOf(a.reviewId);
-          const indexB = highlightReviewIds.indexOf(b.reviewId);
-          // 둘 다 하이라이트된 경우 순서대로 정렬
-          if (indexA !== -1 && indexB !== -1) {
-            return indexA - indexB;
-          }
-          return 0;
-        default:
-          return 0;
-      }
-    };
-
-    // 하이라이트된 리뷰를 먼저 정렬
-    const sortedHighlighted = [...highlighted].sort(sortFunction);
-    const sortedNormal = [...normal].sort(sortFunction);
-
-    // 하이라이트된 리뷰를 앞에 붙여서 반환
-    return [...sortedHighlighted, ...sortedNormal];
+    return [...highlighted, ...normal];
   }, [
     reviewsData,
     highlightedReviews,
     highlightReviewIds,
-    reviewSortOption,
     selectedReviewTag,
     reviewTagMap,
   ]);
@@ -453,7 +429,7 @@ export function ProductDetailPage() {
     setSelectedSize(product.sizes?.[0] ?? DEFAULT_SIZE);
   }, [product]);
 
-  // 리뷰 데이터 로드
+  // 리뷰 데이터 로드 (정렬 옵션 변경 시 재호출)
   useEffect(() => {
     if (!productId) {
       return;
@@ -461,7 +437,17 @@ export function ProductDetailPage() {
 
     const loadReviews = async () => {
       try {
-        const response = await getProductReviews(productId);
+        // 프론트 정렬 옵션 → 백엔드 API 정렬 옵션 매핑
+        const sortMap: Record<string, "recent" | "rating_high" | "rating_low" | "helpful"> = {
+          "ai": "rating_high",      // AI 모드는 평점 높은순 기본
+          "newest": "recent",
+          "rating_high": "rating_high",
+          "rating_low": "rating_low",
+          "helpful": "helpful",
+        };
+        const apiSort = sortMap[reviewSortOption] || "rating_high";
+
+        const response = await getProductReviews(productId, { sort: apiSort });
         setReviewsData(response.reviews);
       } catch (err) {
         console.error("[ProductDetail] 리뷰 로드 실패:", err);
@@ -470,7 +456,7 @@ export function ProductDetailPage() {
     };
 
     void loadReviews();
-  }, [productId]);
+  }, [productId, reviewSortOption]);
 
   useEffect(() => {
     setSelectedReviewTag(null);
@@ -573,20 +559,13 @@ export function ProductDetailPage() {
       setShowReviewForm(false);
 
       // Optimistic update: 새 리뷰를 목록 맨 앞에 추가
-      const updatedReviews = [newReview, ...reviewsData];
-      setReviewsData(updatedReviews);
+      setReviewsData([newReview, ...reviewsData]);
 
-      // 상품 평점 재계산
+      // reviewCount만 +1 (평점은 서버값 신뢰, 새로고침 시 반영)
       if (product) {
-        const newAvgRating =
-          updatedReviews.length > 0
-            ? updatedReviews.reduce((sum, r) => sum + r.rating, 0) /
-              updatedReviews.length
-            : 0;
         setProduct({
           ...product,
-          rating: newAvgRating,
-          reviewCount: updatedReviews.length,
+          reviewCount: product.reviewCount + 1,
         });
       }
     } catch (err: any) {
@@ -631,25 +610,14 @@ export function ProductDetailPage() {
       setEditingReviewId(null);
 
       // Optimistic update: 수정된 리뷰만 업데이트
-      const updatedReviews = reviewsData.map((r) =>
-        r.reviewId === reviewId
-          ? { ...r, ...data, updatedAt: new Date().toISOString() }
-          : r
+      setReviewsData(
+        reviewsData.map((r) =>
+          r.reviewId === reviewId
+            ? { ...r, ...data, updatedAt: new Date().toISOString() }
+            : r
+        )
       );
-      setReviewsData(updatedReviews);
-
-      // 상품 평점 재계산
-      if (product) {
-        const newAvgRating =
-          updatedReviews.length > 0
-            ? updatedReviews.reduce((sum, r) => sum + r.rating, 0) /
-              updatedReviews.length
-            : 0;
-        setProduct({
-          ...product,
-          rating: newAvgRating,
-        });
-      }
+      // 평점은 서버값 신뢰 (새로고침 시 반영)
     } catch (err: any) {
       throw err;
     }
@@ -665,22 +633,15 @@ export function ProductDetailPage() {
       await deleteReview(reviewId);
       toast.success("리뷰가 삭제되었습니다.");
 
-      // 리뷰 목록 새로고침
-      if (productId) {
-        const updatedReviews = await getProductReviews(productId);
-        setReviewsData(updatedReviews.reviews);
+      // Optimistic update: 삭제된 리뷰 제거
+      setReviewsData(reviewsData.filter((r) => r.reviewId !== reviewId));
 
-        // 상품 평점 업데이트
-        if (product) {
-          setProduct({
-            ...product,
-            rating:
-              updatedReviews.reviews.length > 0
-                ? updatedReviews.reviews.reduce((sum, r) => sum + r.rating, 0) /
-                  updatedReviews.reviews.length
-                : 0,
-          });
-        }
+      // reviewCount -1 (평점은 서버값 신뢰, 새로고침 시 반영)
+      if (product) {
+        setProduct({
+          ...product,
+          reviewCount: Math.max(0, product.reviewCount - 1),
+        });
       }
     } catch (err: any) {
       toast.error(err.response?.data?.detail || "리뷰 삭제에 실패했습니다.");
@@ -986,7 +947,7 @@ export function ProductDetailPage() {
                           {product.rating.toFixed(1)}
                         </div>
                         <div className="mt-1 text-sm text-gray-500">
-                          총 {ratingSummary.total}개 리뷰
+                          총 {product.reviewCount}개 리뷰
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
