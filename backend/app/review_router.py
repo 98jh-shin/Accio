@@ -30,8 +30,8 @@ router = APIRouter(tags=["reviews"])
 class ReviewCreate(BaseModel):
     """리뷰 작성 요청"""
     rating: float = Field(..., ge=1, le=5, description="평점 (1-5)")
-    content: str = Field(..., min_length=10,
-                         max_length=1000, description="리뷰 내용")
+    content: Optional[str] = Field(
+        default=None, max_length=1000, description="리뷰 내용 (선택)")
     images: Optional[List[str]] = Field(
         default=[], max_items=5, description="리뷰 이미지 URL (최대 5개)")
 
@@ -40,7 +40,7 @@ class ReviewUpdate(BaseModel):
     """리뷰 수정 요청"""
     rating: Optional[float] = Field(None, ge=1, le=5, description="평점 (1-5)")
     content: Optional[str] = Field(
-        None, min_length=10, max_length=1000, description="리뷰 내용")
+        None, max_length=1000, description="리뷰 내용 (선택)")
     images: Optional[List[str]] = Field(
         None, max_items=5, description="리뷰 이미지 URL (최대 5개)")
 
@@ -52,7 +52,7 @@ class ReviewResponse(BaseModel):
     userId: str
     userName: str
     rating: float
-    content: str
+    content: Optional[str] = None
     images: List[str]
     createdAt: str
     updatedAt: str
