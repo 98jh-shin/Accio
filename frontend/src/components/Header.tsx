@@ -219,12 +219,16 @@ export function Header({ isFixed = false, hideHeader = false }: HeaderProps) {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (aiSearchQuery.trim()) {
+                    const trimmedQuery = aiSearchQuery.trim();
+                    if (trimmedQuery) {
                       setSearchQuery(aiSearchQuery);
                       navigate("/aisearch", {
-                        state: { query: aiSearchQuery.trim() },
+                        state: { query: trimmedQuery },
                       });
                       setAiSearchQuery("");
+                    } else {
+                      // 입력값이 없어도 AI Search 페이지로 이동
+                      navigate("/aisearch");
                     }
                   }}
                   className="relative flex-1 flex items-center"
