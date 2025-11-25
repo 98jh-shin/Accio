@@ -147,7 +147,8 @@ async def cancel_order(
 
     return ClaimOut(
         id=str(created_claim["_id"]),
-        **{k: v for k, v in created_claim.items() if k != "_id"}
+        category=created_claim.get("ai_analysis", {}).get("category"),
+        **{k: v for k, v in created_claim.items() if k != "_id" and k != "ai_analysis"}
     )
 
 
@@ -263,7 +264,8 @@ async def request_return(
 
     return ClaimOut(
         id=str(created_claim["_id"]),
-        **{k: v for k, v in created_claim.items() if k != "_id"}
+        category=created_claim.get("ai_analysis", {}).get("category"),
+        **{k: v for k, v in created_claim.items() if k != "_id" and k != "ai_analysis"}
     )
 
 

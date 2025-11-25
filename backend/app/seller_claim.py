@@ -48,7 +48,7 @@ async def get_seller_claims(
     if status:
         filter_query["status"] = status
     if category:
-        filter_query["category"] = category
+        filter_query["ai_analysis.category"] = category
 
     # 총 개수
     total = await db[CLAIMS_COL].count_documents(filter_query)
@@ -61,7 +61,8 @@ async def get_seller_claims(
         items=[
             ClaimOut(
                 id=str(claim["_id"]),
-                **{k: v for k, v in claim.items() if k != "_id"}
+                category=claim.get("ai_analysis", {}).get("category"),  # ai_analysis.category 추출
+                **{k: v for k, v in claim.items() if k != "_id" and k != "ai_analysis"}  # ai_analysis 제외
             )
             for claim in claims
         ],
@@ -141,7 +142,8 @@ async def approve_claim(
 
     return ClaimOut(
         id=str(updated_claim["_id"]),
-        **{k: v for k, v in updated_claim.items() if k != "_id"}
+        category=updated_claim.get("ai_analysis", {}).get("category"),
+        **{k: v for k, v in updated_claim.items() if k != "_id" and k != "ai_analysis"}
     )
 
 
@@ -211,7 +213,8 @@ async def reject_claim(
 
     return ClaimOut(
         id=str(updated_claim["_id"]),
-        **{k: v for k, v in updated_claim.items() if k != "_id"}
+        category=updated_claim.get("ai_analysis", {}).get("category"),
+        **{k: v for k, v in updated_claim.items() if k != "_id" and k != "ai_analysis"}
     )
 
 

@@ -128,6 +128,7 @@ type MenuItem =
   | "reports"
   | "products"
   | "orders"
+  | "claims"
   | "promotions"
   | "settings";
 
@@ -153,6 +154,7 @@ export function AdminPage() {
   );
   const [isSaving, setIsSaving] = useState(false);
   const [searchTrigger, setSearchTrigger] = useState(0);
+  const [pendingClaimsCount, setPendingClaimsCount] = useState(0);
 
   // 상품 검색 form submit 핸들러
   const handleProductSearchSubmit = (event: React.FormEvent) => {
@@ -672,15 +674,22 @@ export function AdminPage() {
       <main className="flex-1 ">
         {/* 헤더 */}
         <header className="flex h-16 items-center justify-between border-b border-gray-200 bg-brand-main px-8">
-          <h1 className="text-xl font-semibold text-gray-900">
-            {activeMenu === "dashboard" && "대시보드"}
-            {activeMenu === "reports" && "리포트"}
-            {activeMenu === "products" && "상품 관리"}
-            {activeMenu === "orders" && "주문 관리"}
-            {activeMenu === "claims" && "취소/반품 관리"}
-            {activeMenu === "promotions" && "프로모션"}
-            {activeMenu === "settings" && "설정"}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-semibold text-gray-900">
+              {activeMenu === "dashboard" && "대시보드"}
+              {activeMenu === "reports" && "리포트"}
+              {activeMenu === "products" && "상품 관리"}
+              {activeMenu === "orders" && "주문 관리"}
+              {activeMenu === "claims" && "취소/반품 관리"}
+              {activeMenu === "promotions" && "프로모션"}
+              {activeMenu === "settings" && "설정"}
+            </h1>
+            {activeMenu === "claims" && pendingClaimsCount > 0 && (
+              <span className="bg-red-500 text-white px-2 py-1 rounded-full text-sm font-semibold">
+                {pendingClaimsCount}건 대기중
+              </span>
+            )}
+          </div>
 
           <Button
             className="bg-brand-orange text-white px-4 py-2 rounded-xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg"
@@ -731,7 +740,9 @@ export function AdminPage() {
 
         {activeMenu === "orders" && <OrderManagementTab />}
 
-        {activeMenu === "claims" && <ClaimManagementTab />}
+        {activeMenu === "claims" && (
+          <ClaimManagementTab onPendingCountChange={setPendingClaimsCount} />
+        )}
 
         {activeMenu === "promotions" && <PromotionTab />}
 

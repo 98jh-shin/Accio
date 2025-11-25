@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
-import { Loader2, Check, X, Package } from "lucide-react";
+import { useEffect, useState, useRef } from "react";
+import {
+  Loader2,
+  Package,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+} from "lucide-react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
-import { Card } from "../ui/card";
 import { toast } from "sonner";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
@@ -70,49 +75,115 @@ const CATEGORY_LABELS: Record<string, string> = {
   other: "기타",
 };
 
-const CATEGORY_KEYS = Object.keys(CATEGORY_LABELS) as Array<keyof typeof CATEGORY_LABELS>;
+const CATEGORY_KEYS = Object.keys(CATEGORY_LABELS) as Array<
+  keyof typeof CATEGORY_LABELS
+>;
 
-export function ClaimManagementTab() {
+interface ClaimManagementTabProps {
+  onPendingCountChange?: (count: number) => void;
+}
+
+export function ClaimManagementTab({
+  onPendingCountChange,
+}: ClaimManagementTabProps) {
+  const [allClaims, setAllClaims] = useState<Claim[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [selectedClaim, setSelectedClaim] = useState<Claim | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectModal, setShowRejectModal] = useState(false);
+  const [showLeftArrow, setShowLeftArrow] = useState(false);
+  const [showRightArrow, setShowRightArrow] = useState(true);
+  const [expandedClaimId, setExpandedClaimId] = useState<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetchClaims();
-  }, [activeCategory]);
+    fetchAllClaims();
+  }, []);
 
-  const fetchClaims = async () => {
+  useEffect(() => {
+    filterClaims();
+  }, [activeCategory, allClaims]);
+
+  useEffect(() => {
+    if (onPendingCountChange) {
+      const count = claims.filter((c) => c.status === "pending").length;
+      onPendingCountChange(count);
+    }
+  }, [claims, onPendingCountChange]);
+
+  useEffect(() => {
+    checkScroll();
+    const container = scrollContainerRef.current;
+    if (container) {
+      container.addEventListener("scroll", checkScroll);
+      return () => container.removeEventListener("scroll", checkScroll);
+    }
+  }, []);
+
+  const checkScroll = () => {
+    if (scrollContainerRef.current) {
+      const { scrollLeft, scrollWidth, clientWidth } =
+        scrollContainerRef.current;
+      setShowLeftArrow(scrollLeft > 0);
+      setShowRightArrow(scrollLeft < scrollWidth - clientWidth - 10);
+    }
+  };
+
+  const scroll = (direction: "left" | "right") => {
+    if (scrollContainerRef.current) {
+      const scrollAmount = 300;
+      scrollContainerRef.current.scrollBy({
+        left: direction === "left" ? -scrollAmount : scrollAmount,
+        behavior: "smooth",
+      });
+    }
+  };
+
+  const fetchAllClaims = async () => {
     setIsLoading(true);
     try {
-      const params = new URLSearchParams();
-
-      // 카테고리에 따른 필터링
-      if (activeCategory) {
-        params.append("category", activeCategory);
-      }
-
-      const response = await fetch(
-        `${API_URL}/api/seller/claims?${params.toString()}`,
-        {
-          credentials: "include",
-        }
-      );
+      const response = await fetch(`${API_URL}/api/seller/claims`, {
+        credentials: "include",
+      });
 
       if (!response.ok) {
         throw new Error("클레임 목록 조회에 실패했습니다.");
       }
 
       const data = await response.json();
-      setClaims(data.items || []);
+      console.log("받은 클레임 데이터:", data);
+      console.log("클레임 아이템:", data.items);
+      if (data.items && data.items.length > 0) {
+        console.log("첫 번째 클레임:", data.items[0]);
+      }
+      setAllClaims(data.items || []);
     } catch (error) {
       console.error("클레임 조회 오류:", error);
       toast.error("클레임 목록을 불러오는데 실패했습니다.");
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const filterClaims = () => {
+    if (!activeCategory) {
+      setClaims(allClaims);
+    } else {
+      setClaims(allClaims.filter((claim) => claim.category === activeCategory));
+    }
+  };
+
+  const getCategoryCount = (category: string | null): number => {
+    if (category === null) {
+      return allClaims.length;
+    }
+    return allClaims.filter((c) => c.category === category).length;
+  };
+
+  const fetchClaims = async () => {
+    await fetchAllClaims();
   };
 
   const handleApprove = async (claimId: string) => {
@@ -208,183 +279,262 @@ export function ClaimManagementTab() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        {pendingCount > 0 && (
-          <Badge className="bg-red-500 text-white">
-            {pendingCount}건 대기중
-          </Badge>
-        )}
-      </div>
-
       {/* 카테고리 탭 - 가로 스크롤 가능 */}
-      <div className="overflow-x-auto">
-        <div className="flex gap-2 pb-2 min-w-max">
+      <div className="flex items-center gap-2 max-w-[1000px] mx-auto">
+        {showLeftArrow && (
           <button
-            onClick={() => setActiveCategory(null)}
-            className={`px-4 py-2 rounded-md font-medium transition-colors whitespace-nowrap ${
-              activeCategory === null
-                ? "bg-brand-orange text-white"
-                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-            }`}>
-            전체
+            onClick={() => scroll("left")}
+            className="flex-shrink-0 bg-white/80 hover:bg-white rounded-full p-1 sm:p-1.5 shadow-md transition-all"
+            aria-label="Scroll left">
+            <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5 text-gray-600" />
           </button>
-          {CATEGORY_KEYS.map((category) => (
+        )}
+        <div
+          ref={scrollContainerRef}
+          className="overflow-x-auto flex-1"
+          style={{
+            scrollbarWidth: "none",
+            msOverflowStyle: "none",
+          }}>
+          <style>{`.scrollbar-hide::-webkit-scrollbar { display: none; }`}</style>
+          <div className="flex gap-2 pb-2">
             <button
-              key={category}
-              onClick={() => setActiveCategory(category)}
+              onClick={() => setActiveCategory(null)}
               className={`px-4 py-2 rounded-md font-medium transition-colors whitespace-nowrap ${
-                activeCategory === category
+                activeCategory === null
                   ? "bg-brand-orange text-white"
                   : "bg-gray-100 text-gray-700 hover:bg-gray-200"
               }`}>
-              {CATEGORY_LABELS[category]}
+              전체
+              <span
+                className={`ml-2 ${
+                  activeCategory === null ? "text-white" : "text-gray-600"
+                }`}>
+                ({getCategoryCount(null)})
+              </span>
             </button>
-          ))}
+            {CATEGORY_KEYS.map((category) => (
+              <button
+                key={category}
+                onClick={() => setActiveCategory(category)}
+                className={`px-4 py-2 rounded-md font-medium transition-colors whitespace-nowrap ${
+                  activeCategory === category
+                    ? "bg-brand-orange text-white"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}>
+                {CATEGORY_LABELS[category]}
+                <span
+                  className={`ml-2 ${
+                    activeCategory === category ? "text-white" : "text-gray-600"
+                  }`}>
+                  ({getCategoryCount(category)})
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
+        {showRightArrow && (
+          <button
+            onClick={() => scroll("right")}
+            className="flex-shrink-0 bg-white/80 hover:bg-white rounded-full p-1 sm:p-1.5 shadow-md transition-all"
+            aria-label="Scroll right">
+            <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5 text-gray-600" />
+          </button>
+        )}
       </div>
 
       <div className="mt-6">
-          {isLoading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="h-8 w-8 animate-spin text-brand-orange" />
-              <span className="ml-3 text-gray-600">불러오는 중...</span>
+        {isLoading ? (
+          <div className="flex items-center justify-center py-20">
+            <Loader2 className="h-8 w-8 animate-spin text-brand-orange" />
+            <span className="ml-3 text-gray-600">불러오는 중...</span>
+          </div>
+        ) : claims.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20">
+            <Package className="mb-4 h-16 w-16 text-gray-300" />
+            <p className="text-gray-600">클레임이 없습니다.</p>
+          </div>
+        ) : (
+          <div className="border rounded-lg overflow-hidden">
+            {/* 테이블 헤더 */}
+            <div className="bg-gray-50 border-b">
+              <div className="grid grid-cols-8 gap-4 px-6 py-3 text-sm font-semibold text-gray-700">
+                <div>클레임번호</div>
+                <div>주문번호</div>
+                <div>상품명</div>
+                <div>타입</div>
+                <div>환불액</div>
+                <div>상태</div>
+                <div>신청일</div>
+                <div></div>
+              </div>
             </div>
-          ) : claims.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20">
-              <Package className="mb-4 h-16 w-16 text-gray-300" />
-              <p className="text-gray-600">클레임이 없습니다.</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
+
+            {/* 테이블 행 */}
+            <div className="divide-y">
               {claims.map((claim) => (
-                <Card key={claim.id} className="p-6">
-                  <div className="mb-4 flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
+                <div key={claim.id}>
+                  {/* 행 */}
+                  <button
+                    onClick={() =>
+                      setExpandedClaimId(
+                        expandedClaimId === claim.id ? null : claim.id
+                      )
+                    }
+                    className="w-full hover:bg-gray-50 transition-colors text-left">
+                    <div className="grid grid-cols-8 gap-4 px-6 py-4 text-sm">
+                      <div className="truncate font-medium text-gray-900">
+                        {claim.claim_id}
+                      </div>
+                      <div className="truncate text-gray-600">
+                        {claim.order_id}
+                      </div>
+                      <div className="truncate text-gray-600">
+                        {claim.items[0]?.product_name || "-"}
+                      </div>
+                      <div>
                         <Badge className="bg-brand-orange text-white">
                           {TYPE_LABELS[claim.type]}
                         </Badge>
+                      </div>
+                      <div className="font-semibold text-gray-900">
+                        {claim.refund_amount.toLocaleString()}원
+                      </div>
+                      <div>
                         <Badge className={getStatusBadgeColor(claim.status)}>
                           {STATUS_LABELS[claim.status]}
                         </Badge>
                       </div>
-                      <p className="mt-2 text-sm text-gray-500">
-                        클레임 번호: {claim.claim_id}
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        주문 번호: {claim.order_id}
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        신청일:{" "}
+                      <div className="text-gray-600">
                         {new Date(claim.created_at).toLocaleDateString()}
-                      </p>
-                    </div>
-
-                    {claim.status === "pending" && (
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => handleApprove(claim.id)}
-                          className="bg-green-600 hover:bg-green-700">
-                          <Check className="mr-1 h-4 w-4" />
-                          승인
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setSelectedClaim(claim);
-                            setShowRejectModal(true);
-                          }}
-                          className="text-red-600 hover:bg-red-50">
-                          <X className="mr-1 h-4 w-4" />
-                          거부
-                        </Button>
                       </div>
-                    )}
-                  </div>
+                      <div className="flex justify-end">
+                        <ChevronDown
+                          className={`h-5 w-5 text-gray-400 transition-transform ${
+                            expandedClaimId === claim.id ? "rotate-180" : ""
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  </button>
 
-                  {/* 상품 목록 */}
-                  <div className="mb-4 space-y-3 border-t pt-4">
-                    {claim.items.map((item, idx) => (
-                      <div key={idx} className="flex gap-3">
-                        {item.image_url && (
-                          <img
-                            src={item.image_url}
-                            alt={item.product_name}
-                            className="h-16 w-16 rounded object-cover"
-                          />
-                        )}
-                        <div className="flex-1">
-                          <p className="text-sm font-medium text-gray-900">
-                            {item.product_name}
-                          </p>
-                          <p className="text-xs text-gray-500">
-                            {item.quantity}개 · {item.price.toLocaleString()}원
-                          </p>
-                          {(item.selected_color || item.selected_size) && (
-                            <p className="text-xs text-gray-500">
-                              {item.selected_color &&
-                                `색상: ${item.selected_color}`}
-                              {item.selected_color &&
-                                item.selected_size &&
-                                " · "}
-                              {item.selected_size &&
-                                `사이즈: ${item.selected_size}`}
+                  {/* 확장된 상세 정보 */}
+                  {expandedClaimId === claim.id && (
+                    <div className="bg-gray-50 px-6 py-4 border-t">
+                      <div className="space-y-6">
+                        {/* 상품 목록 */}
+                        <div>
+                          <h4 className="mb-3 text-sm font-semibold text-gray-900">
+                            상품 목록
+                          </h4>
+                          <div className="space-y-3">
+                            {claim.items.map((item, idx) => (
+                              <div key={idx} className="flex gap-3 bg-white p-3 rounded">
+                                {item.image_url && (
+                                  <img
+                                    src={item.image_url}
+                                    alt={item.product_name}
+                                    className="h-16 w-16 rounded object-cover"
+                                  />
+                                )}
+                                <div className="flex-1">
+                                  <p className="text-sm font-medium text-gray-900">
+                                    {item.product_name}
+                                  </p>
+                                  <p className="text-xs text-gray-500">
+                                    {item.quantity}개 · {item.price.toLocaleString()}원
+                                  </p>
+                                  {(item.selected_color || item.selected_size) && (
+                                    <p className="text-xs text-gray-500">
+                                      {item.selected_color &&
+                                        `색상: ${item.selected_color}`}
+                                      {item.selected_color && item.selected_size && " · "}
+                                      {item.selected_size &&
+                                        `사이즈: ${item.selected_size}`}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* 사유 */}
+                        <div>
+                          <h4 className="mb-2 text-sm font-semibold text-gray-900">
+                            {claim.type === "cancel" ? "취소" : "반품"} 사유
+                          </h4>
+                          <div className="bg-white p-3 rounded">
+                            <p className="text-sm text-gray-600">
+                              {REASON_LABELS[claim.reason] || claim.reason}
                             </p>
+                            {claim.reason_detail && (
+                              <p className="mt-2 text-sm text-gray-500">
+                                {claim.reason_detail}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* 증빙 사진 (반품) */}
+                        {claim.type === "return" &&
+                          claim.images &&
+                          claim.images.length > 0 && (
+                            <div>
+                              <h4 className="mb-2 text-sm font-semibold text-gray-900">
+                                증빙 사진
+                              </h4>
+                              <div className="flex gap-2">
+                                {claim.images.map((url, idx) => (
+                                  <img
+                                    key={idx}
+                                    src={url}
+                                    alt={`증빙 ${idx + 1}`}
+                                    className="h-20 w-20 rounded object-cover"
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                        {/* 환불 금액 및 버튼 */}
+                        <div className="flex items-center justify-between bg-white p-4 rounded border-t">
+                          <div>
+                            <span className="text-sm text-gray-600">환불 금액</span>
+                            <p className="text-lg font-semibold text-gray-900">
+                              {claim.refund_amount.toLocaleString()}원
+                            </p>
+                          </div>
+
+                          {claim.status === "pending" && (
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                onClick={() => handleApprove(claim.id)}
+                                className="bg-green-600 hover:bg-green-700">
+                                승인
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setSelectedClaim(claim);
+                                  setShowRejectModal(true);
+                                }}
+                                className="text-red-600 hover:bg-red-50">
+                                거부
+                              </Button>
+                            </div>
                           )}
                         </div>
                       </div>
-                    ))}
-                  </div>
-
-                  {/* 사유 */}
-                  <div className="border-t pt-4">
-                    <p className="text-sm font-medium text-gray-700">
-                      {claim.type === "cancel" ? "취소" : "반품"} 사유
-                    </p>
-                    <p className="mt-1 text-sm text-gray-600">
-                      {REASON_LABELS[claim.reason] || claim.reason}
-                    </p>
-                    {claim.reason_detail && (
-                      <p className="mt-1 text-sm text-gray-500">
-                        {claim.reason_detail}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* 증빙 사진 (반품) */}
-                  {claim.type === "return" &&
-                    claim.images &&
-                    claim.images.length > 0 && (
-                      <div className="mt-4 border-t pt-4">
-                        <p className="mb-2 text-sm font-medium text-gray-700">
-                          증빙 사진
-                        </p>
-                        <div className="flex gap-2">
-                          {claim.images.map((url, idx) => (
-                            <img
-                              key={idx}
-                              src={url}
-                              alt={`증빙 ${idx + 1}`}
-                              className="h-20 w-20 rounded object-cover"
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                  {/* 환불 금액 */}
-                  <div className="mt-4 flex items-center justify-between border-t pt-4">
-                    <span className="text-sm text-gray-600">환불 금액</span>
-                    <span className="text-lg font-semibold text-gray-900">
-                      {claim.refund_amount.toLocaleString()}원
-                    </span>
-                  </div>
-                </Card>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
-          )}
+          </div>
+        )}
       </div>
 
       {/* 거부 사유 모달 */}
