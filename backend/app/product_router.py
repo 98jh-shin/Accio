@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from .database import get_db
+from .models import PRODUCTS_COL
 
 from bson import ObjectId
 

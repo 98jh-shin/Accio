@@ -6,6 +6,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import DuplicateKeyError
 
 from .database import get_db
+from .models import PRODUCTS_COL
 from .schemas import (
     BasicResp,
     CouponCreate,
@@ -16,7 +17,6 @@ from .user_router import get_current_user
 
 router = APIRouter(prefix="/seller/coupons", tags=["seller-coupons"])
 COUPONS_COL = "coupons"
-PRODUCTS_COL = "products"
 
 
 async def check_seller(current_user: dict):

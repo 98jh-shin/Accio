@@ -10,7 +10,7 @@ import base64
 import httpx
 import json
 
-from .models import ORDERS_COL
+from .models import ORDERS_COL, PRODUCTS_COL
 from .database import get_db
 from .user_router import get_current_user
 from .seller_ordermanage import calculate_delivery_status
@@ -32,9 +32,6 @@ from .schemas import (
 
 router = APIRouter(prefix="/seller", tags=["seller"])
 logger = logging.getLogger(__name__)
-
-
-PRODUCTS_COL = "products"
 
 @router.post("/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
 async def create_product(
@@ -117,7 +114,8 @@ async def get_seller_products(
         "items": [
             ProductOut(
                 id=str(p["_id"]),
-                **{k: v for k, v in p.items() if k != "_id"}
+                numericPrice=p.get("numericPrice") or p.get("lprice", 0),
+                **{k: v for k, v in p.items() if k not in ["_id", "lprice", "numericPrice"]}
             )
             for p in products
         ]
@@ -159,7 +157,8 @@ async def get_seller_product(
 
     return ProductOut(
         id=str(product["_id"]),
-        **{k: v for k, v in product.items() if k != "_id"}
+        numericPrice=product.get("numericPrice") or product.get("lprice", 0),
+        **{k: v for k, v in product.items() if k not in ["_id", "lprice", "numericPrice"]}
     )
     
 @router.patch("/products/{product_id}", response_model=ProductOut)

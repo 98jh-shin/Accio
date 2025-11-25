@@ -5,7 +5,7 @@ from fastapi.responses import StreamingResponse
 from sse_starlette.sse import EventSourceResponse
 from .database import get_db
 from .auth_router import router as auth_router, COOKIE_ACCESS
-from .models import ensure_indexes
+from .models import ensure_indexes, PRODUCTS_COL
 from .security import decode_token
 import os
 from dotenv import load_dotenv
@@ -227,7 +227,7 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
         logger.info(f"[Chat Stream] 🔍 Received current_product_id: {chat_request.current_product_id}")
         try:
             from bson import ObjectId
-            product = await db.products.find_one({"_id": ObjectId(chat_request.current_product_id)})
+            product = await db[PRODUCTS_COL].find_one({"_id": ObjectId(chat_request.current_product_id)})
             if product:
                 current_product_info = {
                     "id": str(product["_id"]),
