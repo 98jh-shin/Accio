@@ -118,9 +118,16 @@ export interface ReviewUpdateRequest {
   images?: string[];
 }
 
+export interface RatingDistribution {
+  score: number;
+  count: number;
+  percentage: number;
+}
+
 export interface ReviewListResponse {
   total: number;
   reviews: Review[];
+  ratingDistribution?: RatingDistribution[];
 }
 
 export interface HelpfulResponse {

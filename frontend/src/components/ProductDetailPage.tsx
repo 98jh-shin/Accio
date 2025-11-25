@@ -306,43 +306,26 @@ export function ProductDetailPage() {
     reviewTagMap,
   ]);
 
+  // 평점 분포 (API에서 가져옴)
+  const [ratingDistribution, setRatingDistribution] = useState<
+    { score: number; count: number; percentage: number }[]
+  >([]);
+
+  const ratingLabels: Record<number, string> = {
+    5: "최고",
+    4: "좋음",
+    3: "보통",
+    2: "별로",
+    1: "나쁨",
+  };
+
   const ratingSummary = useMemo(() => {
-    const ratingLabels: Record<string, string> = {
-      "5": "최고",
-      "4": "좋음",
-      "3": "보통",
-      "2": "별로",
-      "1": "나쁨",
-    };
-    const counts: Record<string, number> = {
-      "5": 0,
-      "4": 0,
-      "3": 0,
-      "2": 0,
-      "1": 0,
-    };
-
-    reviewsData.forEach((review) => {
-      const clamped = Math.max(1, Math.min(5, Math.round(review.rating)));
-      const key = String(clamped);
-      counts[key] = (counts[key] ?? 0) + 1;
-    });
-
-    const total = reviewsData.length;
-    const distribution = [5, 4, 3, 2, 1].map((score) => {
-      const key = String(score);
-      const count = counts[key] ?? 0;
-      const percentage = total > 0 ? Math.round((count / total) * 100) : 0;
-      return {
-        score,
-        label: ratingLabels[key],
-        count,
-        percentage,
-      };
-    });
-
-    return { total, distribution };
-  }, [reviewsData]);
+    const distribution = ratingDistribution.map((item) => ({
+      ...item,
+      label: ratingLabels[item.score] || "",
+    }));
+    return { total: reviewsTotal, distribution };
+  }, [ratingDistribution, reviewsTotal]);
 
   // URL 파라미터에서 리뷰 하이라이트 정보 초기화
   useEffect(() => {
@@ -450,11 +433,13 @@ export function ProductDetailPage() {
 
         const response = await getProductReviews(productId, { sort: apiSort });
         setReviewsData(response.reviews);
-        setReviewsTotal(response.total); // 전체 리뷰 개수 저장
+        setReviewsTotal(response.total);
+        setRatingDistribution(response.ratingDistribution || []);
       } catch (err) {
         console.error("[ProductDetail] 리뷰 로드 실패:", err);
         setReviewsData([]);
         setReviewsTotal(0);
+        setRatingDistribution([]);
       }
     };
 
@@ -727,7 +712,7 @@ export function ProductDetailPage() {
                 <Star className="h-4 w-4 fill-gray-900 text-gray-900" />
                 <span>{product.rating.toFixed(1)}</span>
                 <span className="text-gray-400">
-                  ({product.reviewCount.toLocaleString()} reviews)
+                  ({reviewsTotal.toLocaleString()} reviews)
                 </span>
               </div>
             </div>

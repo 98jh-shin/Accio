@@ -66,10 +66,18 @@ class ReviewResponse(BaseModel):
     categories: Optional["ReviewCategories"] = None
 
 
+class RatingDistribution(BaseModel):
+    """평점 분포"""
+    score: int
+    count: int
+    percentage: float
+
+
 class ReviewListResponse(BaseModel):
     """리뷰 목록 응답"""
     total: int
     reviews: List[ReviewResponse]
+    ratingDistribution: List[RatingDistribution] = []  # 평점별 분포 (5,4,3,2,1)
 
 
 class HelpfulResponse(BaseModel):
@@ -352,11 +360,25 @@ async def get_product_reviews(
 
     user_id = current_user["_id"] if current_user else None
 
-    # 3. 활성 리뷰만 조회
-    total = await db[REVIEWS_COL].count_documents({
-        "productId": product_id,
-        "status": "active"
-    })
+    # 3. 활성 리뷰 개수 및 평점 분포 조회
+    stats_pipeline = [
+        {"$match": {"productId": product_id, "status": "active"}},
+        {"$group": {
+            "_id": {"$round": ["$rating", 0]},  # 평점별 그룹
+            "count": {"$sum": 1}
+        }}
+    ]
+    stats_result = await db[REVIEWS_COL].aggregate(stats_pipeline).to_list(length=5)
+
+    # 분포 계산
+    rating_counts = {int(s["_id"]): s["count"] for s in stats_result if s["_id"]}
+    total = sum(rating_counts.values())
+
+    rating_distribution = []
+    for score in [5, 4, 3, 2, 1]:
+        count = rating_counts.get(score, 0)
+        percentage = round((count / total * 100), 1) if total > 0 else 0
+        rating_distribution.append({"score": score, "count": count, "percentage": percentage})
 
     # 4. aggregation으로 hasContent 계산 후 정렬
     sort_dict = dict(sort_config)  # 순서 유지된 dict
@@ -396,7 +418,11 @@ async def get_product_reviews(
 
         review_responses.append(ReviewResponse(**review_data))
 
-    return ReviewListResponse(total=total, reviews=review_responses)
+    return ReviewListResponse(
+        total=total,
+        reviews=review_responses,
+        ratingDistribution=rating_distribution
+    )
 
 
 @router.put("/reviews/{review_id}", response_model=ReviewResponse)
