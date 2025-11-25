@@ -228,7 +228,7 @@ export function AISearchPage({
   const [dataError, setDataError] = useState<string | null>(null);
   const [activeRecommendationIndex, setActiveRecommendationIndex] = useState(0);
   const [isRecommendationHovered, setIsRecommendationHovered] = useState(false);
-  const [isRestoringLatest, setIsRestoringLatest] = useState(false);
+  const isRestoringLatestRef = useRef(false);
   const [conversationList, setConversationList] = useState<string[]>([]);
   const [prevConversationIndex, setPrevConversationIndex] = useState(1); // 0은 최신(현재)이라 1부터 이전 대화
 
@@ -1192,8 +1192,8 @@ export function AISearchPage({
         return;
       }
 
-      // 중복 실행 방지
-      if (isRestoringLatest) {
+      // 중복 실행 방지 (ref 사용으로 의존성 제거)
+      if (isRestoringLatestRef.current) {
         console.log("[restoreLatest] 이미 복원 중, 스킵");
         return;
       }
@@ -1205,7 +1205,7 @@ export function AISearchPage({
         return;
       }
 
-      setIsRestoringLatest(true);
+      isRestoringLatestRef.current = true;
       setIsRestoringState(true);
       try {
         const [historyRes, resultsRes] = await Promise.all([
@@ -1242,10 +1242,10 @@ export function AISearchPage({
         console.error("[AI Search] restore failed", e);
       } finally {
         setIsRestoringState(false);
-        setIsRestoringLatest(false);
+        isRestoringLatestRef.current = false;
       }
     },
-    [contentType, currentUser?.id, isRestoringLatest, messages.length]
+    [contentType, currentUser?.id, messages.length]
   );
 
   const fetchConversationList = useCallback(async () => {
@@ -1272,7 +1272,7 @@ export function AISearchPage({
     async (scrollTriggered: boolean = false) => {
       if (
         !currentUser ||
-        isRestoringLatest ||
+        isRestoringLatestRef.current ||
         isRestoringState ||
         isFetchingPrevRef.current
       )
@@ -1297,7 +1297,7 @@ export function AISearchPage({
       }
       const targetConvId = list[prevConversationIndex];
       setPrevConversationIndex(prevConversationIndex + 1);
-      setIsRestoringLatest(true);
+      isRestoringLatestRef.current = true;
       try {
         const res = await fetch(`${API_URL}/api/chat/history/${targetConvId}`, {
           credentials: "include",
@@ -1323,7 +1323,7 @@ export function AISearchPage({
       } catch (e) {
         console.error("[AI Search] 이전 대화 불러오기 실패", e);
       } finally {
-        setIsRestoringLatest(false);
+        isRestoringLatestRef.current = false;
         isFetchingPrevRef.current = false;
       }
     },
@@ -1331,7 +1331,6 @@ export function AISearchPage({
       conversationList,
       currentUser,
       fetchConversationList,
-      isRestoringLatest,
       isRestoringState,
       prevConversationIndex,
     ]
