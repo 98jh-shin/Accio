@@ -49,8 +49,6 @@ const parseAmount = (value: unknown, fallback = 0) => {
 };
 // 숫자는 숫자로 문자도 숫자로 변경 시켜주는데 변경 불가능할 경우 기본값 0으로 반환
 
-const MIN_CATEGORY_CONFIDENCE = 0.6;
-
 const normalizerProdectDtail = (raw: unknown): Product => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const candidate = (raw as any)?.product ?? raw ?? {};
@@ -166,6 +164,9 @@ export function ProductDetailPage() {
   const [selectedReviewTag, setSelectedReviewTag] = useState<string | null>(
     null
   );
+  const [topicDistribution, setTopicDistribution] = useState<
+    { topic: string; count: number }[]
+  >([]); // 토픽(태그) 분포 (API에서 가져옴)
 
   const REVIEWS_PER_PAGE = 10;
 
@@ -208,58 +209,15 @@ export function ProductDetailPage() {
   // ✅ Context의 wishlistMap에서 직접 읽기
   const isWishlisted = productId ? wishlistMap[productId] ?? false : false;
 
-  const { tagCounts, reviewTagMap } = useMemo(() => {
-    const counts: Record<string, number> = {};
-    const map: Record<string, string[]> = {};
+  // 태그 카운트 (API에서 가져온 전체 분포 사용)
+  const tagCounts = useMemo(() => {
+    return topicDistribution.map((t) => ({
+      id: t.topic,
+      label: t.topic,
+      count: t.count,
+    }));
+  }, [topicDistribution]);
 
-    // AI가 실제로 분석한 topics만 수집
-    reviewsData.forEach((review) => {
-      // categories가 없거나 신뢰도가 낮으면 제외
-      if (!review.categories) {
-        return;
-      }
-
-      const confidenceRaw =
-        typeof review.categories.confidence === "number"
-          ? review.categories.confidence
-          : Number(review.categories.confidence ?? 1);
-      const confidence = Number.isFinite(confidenceRaw) ? confidenceRaw : 1;
-
-      if (confidence < MIN_CATEGORY_CONFIDENCE) {
-        return;
-      }
-
-      const topics = review.categories.topics ?? [];
-
-      if (topics.length === 0) {
-        return;
-      }
-
-      // 리뷰 ID -> topics 배열 매핑
-      map[review.reviewId] = topics;
-
-      // 각 topic별 카운트 증가
-      topics.forEach((topic) => {
-        counts[topic] = (counts[topic] ?? 0) + 1;
-      });
-    });
-
-    // count > 0인 topic만 반환 (리뷰 개수 내림차순 정렬)
-    const sortedTopics = Object.keys(counts).sort((a, b) => {
-      const countDiff = counts[b] - counts[a]; // 개수 많은 순
-      if (countDiff !== 0) return countDiff;
-      return a.localeCompare(b, 'ko'); // 개수 같으면 가나다순
-    });
-
-    return {
-      tagCounts: sortedTopics.map((topic) => ({
-        id: topic,
-        label: topic,
-        count: counts[topic],
-      })),
-      reviewTagMap: map,
-    };
-  }, [reviewsData]);
 
   const selectedTagLabel = useMemo(() => {
     if (!selectedReviewTag) {
@@ -270,18 +228,9 @@ export function ProductDetailPage() {
   }, [tagCounts, selectedReviewTag]);
 
   // 리뷰 정렬 (하이라이트만 상단, 나머지는 백엔드 순서 유지)
+  // 태그 필터링은 서버에서 처리됨
   const sortedReviews = useMemo(() => {
     if (!reviewsData || reviewsData.length === 0) return [];
-
-    const filteredByTag = selectedReviewTag
-      ? reviewsData.filter((review) =>
-          reviewTagMap[review.reviewId]?.includes(selectedReviewTag)
-        )
-      : reviewsData;
-
-    if (filteredByTag.length === 0) {
-      return [];
-    }
 
     // 하이라이트된 리뷰 ID Set (URL 파라미터 + state 기반)
     const highlightSet = new Set([
@@ -291,23 +240,17 @@ export function ProductDetailPage() {
 
     // 하이라이트 리뷰가 없으면 백엔드 순서 그대로 반환
     if (highlightSet.size === 0) {
-      return filteredByTag;
+      return reviewsData;
     }
 
     // 하이라이트 리뷰만 상단에 분리, 나머지는 백엔드 순서 유지
-    const highlighted = filteredByTag.filter((r) =>
+    const highlighted = reviewsData.filter((r) =>
       highlightSet.has(r.reviewId)
     );
-    const normal = filteredByTag.filter((r) => !highlightSet.has(r.reviewId));
+    const normal = reviewsData.filter((r) => !highlightSet.has(r.reviewId));
 
     return [...highlighted, ...normal];
-  }, [
-    reviewsData,
-    highlightedReviews,
-    highlightReviewIds,
-    selectedReviewTag,
-    reviewTagMap,
-  ]);
+  }, [reviewsData, highlightedReviews, highlightReviewIds]);
 
   // 평점 분포 (API에서 가져옴)
   const [ratingDistribution, setRatingDistribution] = useState<
@@ -439,20 +382,23 @@ export function ProductDetailPage() {
           sort: apiSort,
           limit: REVIEWS_PER_PAGE,
           offset,
+          topic: selectedReviewTag || undefined,
         });
         setReviewsData(response.reviews);
         setReviewsTotal(response.total);
         setRatingDistribution(response.ratingDistribution || []);
+        setTopicDistribution(response.topicDistribution || []);
       } catch (err) {
         console.error("[ProductDetail] 리뷰 로드 실패:", err);
         setReviewsData([]);
         setReviewsTotal(0);
         setRatingDistribution([]);
+        setTopicDistribution([]);
       }
     };
 
     void loadReviews();
-  }, [productId, reviewSortOption, reviewPage]);
+  }, [productId, reviewSortOption, reviewPage, selectedReviewTag]);
 
   useEffect(() => {
     setSelectedReviewTag(null);
@@ -502,6 +448,7 @@ export function ProductDetailPage() {
 
   const handleReviewTagClick = (tagId: string) => {
     setSelectedReviewTag((prev) => (prev === tagId ? null : tagId));
+    setReviewPage(1); // 태그 변경 시 첫 페이지로
   };
 
   const handleAddToCart = () => {

@@ -124,10 +124,16 @@ export interface RatingDistribution {
   percentage: number;
 }
 
+export interface TopicDistribution {
+  topic: string;
+  count: number;
+}
+
 export interface ReviewListResponse {
   total: number;
   reviews: Review[];
   ratingDistribution?: RatingDistribution[];
+  topicDistribution?: TopicDistribution[];
 }
 
 export interface HelpfulResponse {

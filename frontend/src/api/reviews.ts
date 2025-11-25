@@ -33,6 +33,7 @@ export async function getProductReviews(
     limit?: number;
     offset?: number;
     sort?: "recent" | "rating_high" | "rating_low" | "helpful";
+    topic?: string;
   }
 ): Promise<ReviewListResponse> {
   const response = await axios.get<ReviewListResponse>(

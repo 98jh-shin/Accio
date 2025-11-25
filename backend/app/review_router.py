@@ -73,11 +73,18 @@ class RatingDistribution(BaseModel):
     percentage: float
 
 
+class TopicDistribution(BaseModel):
+    """토픽(태그) 분포"""
+    topic: str
+    count: int
+
+
 class ReviewListResponse(BaseModel):
     """리뷰 목록 응답"""
     total: int
     reviews: List[ReviewResponse]
     ratingDistribution: List[RatingDistribution] = []  # 평점별 분포 (5,4,3,2,1)
+    topicDistribution: List[TopicDistribution] = []  # 토픽별 분포
 
 
 class HelpfulResponse(BaseModel):
@@ -336,6 +343,7 @@ async def get_product_reviews(
     offset: int = Query(0, ge=0, description="시작 위치"),
     sort: str = Query(
         "recent", description="정렬 기준: recent | rating_high | rating_low | helpful"),
+    topic: Optional[str] = Query(None, description="토픽(태그) 필터"),
     db: AsyncIOMotorDatabase = Depends(get_db),
     current_user: Optional[dict] = Depends(get_optional_current_user)
 ):
@@ -344,6 +352,7 @@ async def get_product_reviews(
 
     - 로그인 불필요
     - 활성 리뷰만 조회
+    - topic 파라미터로 특정 태그 필터링 가능
     """
     # 1. 상품 존재 여부 확인
     product = await get_product(db, product_id)
@@ -360,9 +369,14 @@ async def get_product_reviews(
 
     user_id = current_user["_id"] if current_user else None
 
-    # 3. 활성 리뷰 개수 및 평점 분포 조회
+    # 기본 필터 조건
+    base_match = {"productId": product_id, "status": "active"}
+    # 토픽 필터 조건 (선택적)
+    topic_match = {**base_match, "categories.topics": topic} if topic else base_match
+
+    # 3. 활성 리뷰 개수 및 평점 분포 조회 (전체 기준, 토픽 필터 무관)
     stats_pipeline = [
-        {"$match": {"productId": product_id, "status": "active"}},
+        {"$match": base_match},
         {"$group": {
             "_id": {"$round": ["$rating", 0]},  # 평점별 그룹
             "count": {"$sum": 1}
@@ -380,11 +394,28 @@ async def get_product_reviews(
         percentage = round((count / total * 100), 1) if total > 0 else 0
         rating_distribution.append({"score": score, "count": count, "percentage": percentage})
 
-    # 4. aggregation으로 hasContent 계산 후 정렬
+    # 4. 토픽(태그) 분포 조회
+    topic_pipeline = [
+        {"$match": {"productId": product_id, "status": "active", "categories.topics": {"$exists": True, "$ne": []}}},
+        {"$match": {"categories.confidence": {"$gte": 0.6}}},  # 신뢰도 0.6 이상
+        {"$unwind": "$categories.topics"},
+        {"$group": {"_id": "$categories.topics", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": 20}  # 상위 20개 토픽
+    ]
+    topic_result = await db[REVIEWS_COL].aggregate(topic_pipeline).to_list(length=20)
+    topic_distribution = [{"topic": t["_id"], "count": t["count"]} for t in topic_result if t["_id"]]
+
+    # 5. 토픽 필터 적용 시 필터된 개수 조회
+    filtered_total = total
+    if topic:
+        filtered_total = await db[REVIEWS_COL].count_documents(topic_match)
+
+    # 6. aggregation으로 hasContent 계산 후 정렬
     sort_dict = dict(sort_config)  # 순서 유지된 dict
 
     pipeline = [
-        {"$match": {"productId": product_id, "status": "active"}},
+        {"$match": topic_match},  # 토픽 필터 적용
         {"$addFields": {
             "hasContent": {
                 "$cond": [
@@ -404,7 +435,7 @@ async def get_product_reviews(
 
     reviews = await db[REVIEWS_COL].aggregate(pipeline).to_list(length=limit)
 
-    # 4. 응답 변환 (None 값 처리)
+    # 7. 응답 변환 (None 값 처리)
     review_responses = []
     for r in reviews:
         # userId가 None이면 "unknown"으로 처리
@@ -419,9 +450,10 @@ async def get_product_reviews(
         review_responses.append(ReviewResponse(**review_data))
 
     return ReviewListResponse(
-        total=total,
+        total=filtered_total,  # 필터 적용된 개수
         reviews=review_responses,
-        ratingDistribution=rating_distribution
+        ratingDistribution=rating_distribution,
+        topicDistribution=topic_distribution
     )
 
 
