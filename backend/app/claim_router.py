@@ -134,6 +134,7 @@ async def cancel_order(
         "images": [],
         "status": "pending",
         "refund_amount": order.get("amount", 0),
+        "category": request.category,
         "created_at": datetime.now(timezone.utc),
         "updated_at": datetime.now(timezone.utc),
     }
@@ -249,6 +250,7 @@ async def request_return(
         "images": request.images,
         "status": "pending",
         "refund_amount": refund_amount,
+        "category": request.category,
         "created_at": datetime.now(timezone.utc),
         "updated_at": datetime.now(timezone.utc),
     }

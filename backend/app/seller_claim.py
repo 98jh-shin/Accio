@@ -26,6 +26,7 @@ async def get_seller_claims(
     db: AsyncIOMotorDatabase = Depends(get_db),
     type: Literal["cancel", "return"] | None = Query(None, description="클레임 타입"),
     status: Literal["pending", "approved", "rejected", "completed"] | None = Query(None, description="클레임 상태"),
+    category: str | None = Query(None, description="클레임 카테고리"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
 ):
@@ -46,6 +47,8 @@ async def get_seller_claims(
         filter_query["type"] = type
     if status:
         filter_query["status"] = status
+    if category:
+        filter_query["category"] = category
 
     # 총 개수
     total = await db[CLAIMS_COL].count_documents(filter_query)

@@ -20,6 +20,7 @@ class CancelOrderRequest(BaseModel):
     order_id: str
     reason: Literal["change_mind", "duplicate_order", "wrong_product", "other"]
     reason_detail: str | None = None
+    category: str | None = None
 
 
 class ReturnRequest(BaseModel):
@@ -29,6 +30,7 @@ class ReturnRequest(BaseModel):
     reason: Literal["defective", "wrong_product", "not_as_described", "change_mind", "other"]
     reason_detail: str | None = None
     images: list[str] = Field(default_factory=list)  # 증빙 사진 URL
+    category: str | None = None
 
 
 class ClaimOut(BaseModel):
@@ -51,6 +53,7 @@ class ClaimOut(BaseModel):
     approved_at: datetime | None = None
     rejected_at: datetime | None = None
     rejection_reason: str | None = None
+    category: str | None = None
 
 
 class ClaimListResponse(BaseModel):

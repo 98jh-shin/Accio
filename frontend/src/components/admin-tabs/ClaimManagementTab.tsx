@@ -3,7 +3,6 @@ import { Loader2, Check, X, Package } from "lucide-react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Card } from "../ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { toast } from "sonner";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
@@ -32,6 +31,7 @@ interface Claim {
   refund_amount: number;
   created_at: string;
   updated_at: string;
+  category?: string;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -55,30 +55,43 @@ const REASON_LABELS: Record<string, string> = {
   other: "기타",
 };
 
+const CATEGORY_LABELS: Record<string, string> = {
+  defective_quality: "불량/품질 하자",
+  defective_damage: "파손/배송 중 손상",
+  wrong_product: "오배송(다른 상품)",
+  wrong_option: "옵션 오배송(색상/사이즈 등)",
+  not_as_described: "상품 설명과 다름",
+  missing_parts: "구성품 누락",
+  change_mind: "단순변심",
+  wrong_size: "사이즈 불만족",
+  wrong_color: "색상 불만족",
+  duplicate_order: "중복 주문",
+  delivery_delay: "배송 지연",
+  other: "기타",
+};
+
+const CATEGORY_KEYS = Object.keys(CATEGORY_LABELS) as Array<keyof typeof CATEGORY_LABELS>;
+
 export function ClaimManagementTab() {
   const [claims, setClaims] = useState<Claim[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("all");
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [selectedClaim, setSelectedClaim] = useState<Claim | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectModal, setShowRejectModal] = useState(false);
 
   useEffect(() => {
     fetchClaims();
-  }, [activeTab]);
+  }, [activeCategory]);
 
   const fetchClaims = async () => {
     setIsLoading(true);
     try {
       const params = new URLSearchParams();
 
-      // 탭에 따른 필터링
-      if (activeTab === "cancel") {
-        params.append("type", "cancel");
-      } else if (activeTab === "return") {
-        params.append("type", "return");
-      } else if (activeTab === "pending") {
-        params.append("status", "pending");
+      // 카테고리에 따른 필터링
+      if (activeCategory) {
+        params.append("category", activeCategory);
       }
 
       const response = await fetch(
@@ -196,7 +209,6 @@ export function ClaimManagementTab() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-gray-900">취소/반품 관리</h2>
         {pendingCount > 0 && (
           <Badge className="bg-red-500 text-white">
             {pendingCount}건 대기중
@@ -204,15 +216,34 @@ export function ClaimManagementTab() {
         )}
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="all">전체</TabsTrigger>
-          <TabsTrigger value="pending">대기중</TabsTrigger>
-          <TabsTrigger value="cancel">취소 요청</TabsTrigger>
-          <TabsTrigger value="return">반품 요청</TabsTrigger>
-        </TabsList>
+      {/* 카테고리 탭 - 가로 스크롤 가능 */}
+      <div className="overflow-x-auto">
+        <div className="flex gap-2 pb-2 min-w-max">
+          <button
+            onClick={() => setActiveCategory(null)}
+            className={`px-4 py-2 rounded-md font-medium transition-colors whitespace-nowrap ${
+              activeCategory === null
+                ? "bg-brand-orange text-white"
+                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+            }`}>
+            전체
+          </button>
+          {CATEGORY_KEYS.map((category) => (
+            <button
+              key={category}
+              onClick={() => setActiveCategory(category)}
+              className={`px-4 py-2 rounded-md font-medium transition-colors whitespace-nowrap ${
+                activeCategory === category
+                  ? "bg-brand-orange text-white"
+                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              }`}>
+              {CATEGORY_LABELS[category]}
+            </button>
+          ))}
+        </div>
+      </div>
 
-        <TabsContent value={activeTab} className="mt-6">
+      <div className="mt-6">
           {isLoading ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 className="h-8 w-8 animate-spin text-brand-orange" />
@@ -254,8 +285,7 @@ export function ClaimManagementTab() {
                         <Button
                           size="sm"
                           onClick={() => handleApprove(claim.id)}
-                          className="bg-green-600 hover:bg-green-700"
-                        >
+                          className="bg-green-600 hover:bg-green-700">
                           <Check className="mr-1 h-4 w-4" />
                           승인
                         </Button>
@@ -266,8 +296,7 @@ export function ClaimManagementTab() {
                             setSelectedClaim(claim);
                             setShowRejectModal(true);
                           }}
-                          className="text-red-600 hover:bg-red-50"
-                        >
+                          className="text-red-600 hover:bg-red-50">
                           <X className="mr-1 h-4 w-4" />
                           거부
                         </Button>
@@ -356,8 +385,7 @@ export function ClaimManagementTab() {
               ))}
             </div>
           )}
-        </TabsContent>
-      </Tabs>
+      </div>
 
       {/* 거부 사유 모달 */}
       {showRejectModal && selectedClaim && (
@@ -384,15 +412,13 @@ export function ClaimManagementTab() {
                   setRejectReason("");
                   setSelectedClaim(null);
                 }}
-                className="flex-1"
-              >
+                className="flex-1">
                 취소
               </Button>
               <Button
                 onClick={handleReject}
                 disabled={!rejectReason.trim()}
-                className="flex-1 bg-red-600 hover:bg-red-700"
-              >
+                className="flex-1 bg-red-600 hover:bg-red-700">
                 거부
               </Button>
             </div>
