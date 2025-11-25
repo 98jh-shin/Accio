@@ -3,7 +3,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
-import { ProductPreviewCard, ProductPreviewSkeleton } from "./ProductPreviewCard";
+import {
+  ProductPreviewCard,
+  ProductPreviewSkeleton,
+} from "./ProductPreviewCard";
 import type { RepeatPurchaseItem } from "./mypage-types";
 import { useAppState } from "../context/app-state";
 import { User as UserIcon } from "lucide-react";
@@ -34,9 +37,12 @@ const formatDate = (iso: string) => {
 
 const fetchRandomProducts = async (limit: number) => {
   const params = new URLSearchParams({ limit: String(limit) });
-  const response = await fetch(`${API_URL}/api/products/random?${params.toString()}`, {
-    credentials: "include",
-  });
+  const response = await fetch(
+    `${API_URL}/api/products/random?${params.toString()}`,
+    {
+      credentials: "include",
+    }
+  );
 
   if (!response.ok) {
     throw new Error(`Failed to load products: ${response.status}`);
@@ -61,13 +67,13 @@ export function RepeatPurchasePage() {
   const loadItems = useCallback(async () => {
     try {
       const products = await fetchRandomProducts(
-        randomBetween(MIN_RANDOM_ITEMS, MAX_RANDOM_ITEMS),
+        randomBetween(MIN_RANDOM_ITEMS, MAX_RANDOM_ITEMS)
       );
       setItems(
         products.map((product: Product) => ({
           product,
           lastPurchasedAt: randomPastDate(90),
-        })),
+        }))
       );
     } catch (error) {
       console.error("Failed to load repeat purchases", error);
@@ -89,7 +95,7 @@ export function RepeatPurchasePage() {
     (productId: string) => {
       navigate(`/product/${productId}`);
     },
-    [navigate],
+    [navigate]
   );
 
   if (!currentUser) {
@@ -106,8 +112,7 @@ export function RepeatPurchasePage() {
         </div>
         <Button
           className="h-11 px-8 bg-gray-900 text-white hover:bg-black"
-          onClick={() => navigate("/login")}
-        >
+          onClick={() => navigate("/login")}>
           로그인하기
         </Button>
       </div>
@@ -115,17 +120,22 @@ export function RepeatPurchasePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-brand-main">
       <div className="mx-auto max-w-[1280px] px-6 py-10 md:px-8">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900">자주 구매한 상품</h1>
+            <h1 className="text-2xl font-semibold text-gray-900">
+              자주 구매한 상품
+            </h1>
             <p className="text-sm text-gray-600">
               최근 구매 이력을 참고해 드린 추천 목록이에요.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => navigate("/mypage")}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate("/mypage")}>
               마이페이지로
             </Button>
           </div>

@@ -240,7 +240,7 @@ export function CartPage() {
 
   if (cart.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-brand-main">
         <div className="mx-auto flex max-w-[1280px] flex-col items-center px-6 py-20 text-center md:px-8">
           <ShoppingBag className="mb-4 h-16 w-16 text-gray-300" />
           <h2 className="mb-2 text-xl font-semibold text-gray-900">

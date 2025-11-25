@@ -3,7 +3,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
-import { ProductPreviewCard, ProductPreviewSkeleton } from "./ProductPreviewCard";
+import {
+  ProductPreviewCard,
+  ProductPreviewSkeleton,
+} from "./ProductPreviewCard";
 import type { RecentlyViewedItem } from "./mypage-types";
 import { useAppState } from "../context/app-state";
 import { User as UserIcon } from "lucide-react";
@@ -105,7 +108,7 @@ export function RecentlyViewedPage() {
     (productId: string) => {
       navigate(`/product/${productId}`);
     },
-    [navigate],
+    [navigate]
   );
 
   const handleClearHistoryClick = useCallback(() => {
@@ -150,8 +153,7 @@ export function RecentlyViewedPage() {
         </div>
         <Button
           className="h-11 px-8 bg-gray-900 text-white hover:bg-black"
-          onClick={() => navigate("/login")}
-        >
+          onClick={() => navigate("/login")}>
           로그인하기
         </Button>
       </div>
@@ -159,24 +161,25 @@ export function RecentlyViewedPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-brand-main">
       <div className="mx-auto max-w-[1280px] px-6 py-10 md:px-8">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900">최근 본 상품</h1>
+            <h1 className="text-2xl font-semibold text-gray-900">
+              최근 본 상품
+            </h1>
             <p className="text-sm text-gray-600">
               최근에 살펴본 상품을 다시 확인해 보세요.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => navigate("/mypage")}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate("/mypage")}>
               마이페이지로
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleClearHistoryClick}
-            >
+            <Button variant="ghost" size="sm" onClick={handleClearHistoryClick}>
               기록 비우기
             </Button>
           </div>
@@ -214,22 +217,21 @@ export function RecentlyViewedPage() {
             <DialogHeader>
               <DialogTitle>최근 본 상품 기록 삭제</DialogTitle>
               <DialogDescription>
-                최근 본 상품 기록을 모두 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.
+                최근 본 상품 기록을 모두 삭제하시겠습니까? 이 작업은 되돌릴 수
+                없습니다.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button
                 variant="outline"
                 onClick={() => setShowClearDialog(false)}
-                disabled={isClearing}
-              >
+                disabled={isClearing}>
                 취소
               </Button>
               <Button
                 variant="destructive"
                 onClick={handleConfirmClear}
-                disabled={isClearing}
-              >
+                disabled={isClearing}>
                 {isClearing ? "삭제 중..." : "삭제"}
               </Button>
             </DialogFooter>

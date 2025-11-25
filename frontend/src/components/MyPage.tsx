@@ -126,12 +126,6 @@ const menuItems = [
     description: "자주 구매하는 상품을 빠르게 재주문하세요.",
     path: "/repeat-purchases",
   },
-  {
-    icon: KeepStores,
-    title: "관심 스토어",
-    description: "좋아하는 스토어를 한눈에 모아보세요.",
-    path: "/keep-stores",
-  },
 ];
 
 export function MyPage() {
