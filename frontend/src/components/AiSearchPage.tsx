@@ -599,15 +599,21 @@ export function AISearchPage({
           ) {
             // 백엔드 응답 구조 변환: {query: {ranked_top5, all_products}} → {query: all_products}
             const transformedResults: Record<string, Product[]> = {};
-            Object.entries(action.params.results).forEach(([query, data]: [string, any]) => {
-              // 새 구조에서 all_products 추출
-              if (data && typeof data === 'object' && 'all_products' in data) {
-                transformedResults[query] = data.all_products;
-              } else if (Array.isArray(data)) {
-                // 이전 구조 (배열)도 지원
-                transformedResults[query] = data;
+            Object.entries(action.params.results).forEach(
+              ([query, data]: [string, any]) => {
+                // 새 구조에서 all_products 추출
+                if (
+                  data &&
+                  typeof data === "object" &&
+                  "all_products" in data
+                ) {
+                  transformedResults[query] = data.all_products;
+                } else if (Array.isArray(data)) {
+                  // 이전 구조 (배열)도 지원
+                  transformedResults[query] = data;
+                }
               }
-            });
+            );
             setMultiSearchResults(transformedResults);
             if (queries.length > 0) {
               setSelectedMultiCategory(queries[0]);
@@ -1719,17 +1725,12 @@ export function AISearchPage({
             </div>
           )}
 
-          {/* 재주문 옵션 */}
+          {/* 주문내역 */}
           {contentType === "reorder" && (
             <div className="p-6">
-              <div className="mb-6">
-                <h2 className="mb-2 text-2xl font-semibold text-gray-900">
-                  재주문 옵션
-                </h2>
-                {currentSearchQuery && (
-                  <p className="text-sm text-gray-600">{currentSearchQuery}</p>
-                )}
-              </div>
+              <h2 className="mb-6 text-2xl font-semibold text-gray-900">
+                주문 내역
+              </h2>
 
               {isLoadingData ? (
                 <div className="flex items-center justify-center py-20">
@@ -1749,16 +1750,66 @@ export function AISearchPage({
                   <p className="text-gray-600">과거 주문 내역이 없습니다.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+                <div className="space-y-4">
                   {products.map((product) => (
-                    <ProductPreviewCard
-                      key={product.id}
-                      product={product}
-                      onOpen={handleProductClick}
-                      rating={product.rating}
-                      reviewCount={product.reviewCount}
-                      originalPrice={product.originalPrice}
-                    />
+                    <Card
+                      key={`${product.order_id}-${product.id}`}
+                      className="space-y-4 border-gray-200 p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs text-gray-500">주문번호</p>
+                          <p className="font-mono text-sm text-gray-800">
+                            {product.order_id}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm text-gray-500">
+                          <RotateCcw className="h-4 w-4" />
+                          {product.order_date &&
+                            new Date(product.order_date).toLocaleDateString(
+                              "ko-KR"
+                            )}
+                        </div>
+                      </div>
+
+                      <Separator />
+
+                      <div className="flex gap-4 border border-gray-100 p-4 hover:bg-gray-50 transition-colors">
+                        <div
+                          className="h-20 w-20 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 cursor-pointer"
+                          onClick={() => handleProductClick(product as any)}>
+                          <ImageWithFallback
+                            src={product.image || ""}
+                            alt={product.name}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                        <div className="flex flex-1 flex-col justify-between">
+                          <div>
+                            <p
+                              className="text-sm font-medium text-gray-900 hover:underline cursor-pointer"
+                              onClick={() =>
+                                handleProductClick(product as any)
+                              }>
+                              {product.name}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between mt-2">
+                            <p className="text-sm font-semibold text-gray-900">
+                              {product.price?.toLocaleString()}원
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right border-t border-gray-100 pt-3">
+                        <p className="text-sm text-gray-600">
+                          총 주문금액:{" "}
+                          <span className="font-semibold text-gray-900">
+                            {product.order_amount?.toLocaleString()}원
+                          </span>
+                        </p>
+                      </div>
+                    </Card>
                   ))}
                 </div>
               )}
@@ -1800,8 +1851,7 @@ export function AISearchPage({
                   {orders.map((order) => (
                     <Card
                       key={order.order_id}
-                      className="space-y-4 border-gray-200 p-5"
-                    >
+                      className="space-y-4 border-gray-200 p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-xs text-gray-500">주문번호</p>
@@ -1832,14 +1882,12 @@ export function AISearchPage({
                           order.items.map((item, idx) => (
                             <div
                               key={`${order.order_id}-${item.product_id}-${idx}`}
-                              className="flex gap-4 border border-gray-100 p-4 hover:bg-gray-50 transition-colors"
-                            >
+                              className="flex gap-4 border border-gray-100 p-4 hover:bg-gray-50 transition-colors">
                               <div
                                 className="h-20 w-20 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 cursor-pointer"
                                 onClick={() =>
                                   navigate(`/product/${item.product_id}`)
-                                }
-                              >
+                                }>
                                 <ImageWithFallback
                                   src={item.image_url || ""}
                                   alt={item.product_name}
@@ -1852,8 +1900,7 @@ export function AISearchPage({
                                     className="text-sm font-medium text-gray-900 hover:underline cursor-pointer"
                                     onClick={() =>
                                       navigate(`/product/${item.product_id}`)
-                                    }
-                                  >
+                                    }>
                                     {item.product_name}
                                   </p>
                                   <p className="text-xs text-gray-500 mt-1">
@@ -1913,10 +1960,11 @@ export function AISearchPage({
                             variant="outline"
                             size="sm"
                             onClick={() => {
-                              alert("배송 조회 기능은 마이페이지에서 이용 가능합니다.");
+                              alert(
+                                "배송 조회 기능은 마이페이지에서 이용 가능합니다."
+                              );
                             }}
-                            className="flex items-center gap-1"
-                          >
+                            className="flex items-center gap-1">
                             <Truck className="h-3 w-3" />
                             배송 현황
                           </Button>
@@ -1924,16 +1972,16 @@ export function AISearchPage({
                             variant="outline"
                             size="sm"
                             onClick={() => {
-                              alert("반품 신청 기능은 마이페이지에서 이용 가능합니다.");
-                            }}
-                          >
+                              alert(
+                                "반품 신청 기능은 마이페이지에서 이용 가능합니다."
+                              );
+                            }}>
                             반품 신청
                           </Button>
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => navigate("/customer-service")}
-                          >
+                            onClick={() => navigate("/customer-service")}>
                             문의하기
                           </Button>
                           <Button
@@ -1941,9 +1989,10 @@ export function AISearchPage({
                             size="sm"
                             className="text-red-600 hover:text-red-700 hover:bg-red-50"
                             onClick={() => {
-                              alert("주문 취소 기능은 마이페이지에서 이용 가능합니다.");
-                            }}
-                          >
+                              alert(
+                                "주문 취소 기능은 마이페이지에서 이용 가능합니다."
+                              );
+                            }}>
                             주문 취소
                           </Button>
                         </div>

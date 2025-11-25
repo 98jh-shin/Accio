@@ -255,6 +255,26 @@ ROUTER_SYSTEM_PROMPT = """
   "reasoning": "특정 상품 반품 신청"
 }
 
+입력: "저번에 산 샴푸 반품해줘"
+출력:
+{
+  "actions": [
+    {
+      "category": null,
+      "tool": "search_orders_by_product",
+      "queries": ["샴푸"],
+      "reasoning": "먼저 과거 주문 이력에서 샴푸 찾기"
+    },
+    {
+      "category": null,
+      "tool": "request_return",
+      "queries": ["샴푸"],
+      "reasoning": "찾은 주문을 바탕으로 반품 신청",
+      "use_previous_result": true
+    }
+  ]
+}
+
 입력: "반품 신청해줘"
 출력:
 {
