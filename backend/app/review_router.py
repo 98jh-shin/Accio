@@ -342,13 +342,13 @@ async def get_product_reviews(
     if not product:
         raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다")
 
-    # 2. 정렬 기준 설정
-    sort_field = {
-        "recent": ("createdAt", -1),
-        "rating_high": ("rating", -1),
-        "rating_low": ("rating", 1),
-        "helpful": ("helpful", -1)
-    }.get(sort, ("createdAt", -1))
+    # 2. 정렬 기준 설정 (1차: 선택한 기준, 2차: 내용 유무, 3차: 최신순)
+    sort_config = {
+        "recent": [("createdAt", -1), ("hasContent", -1)],
+        "rating_high": [("rating", -1), ("hasContent", -1), ("createdAt", -1)],
+        "rating_low": [("rating", 1), ("hasContent", -1), ("createdAt", -1)],
+        "helpful": [("helpful", -1), ("hasContent", -1), ("createdAt", -1)]
+    }.get(sort, [("createdAt", -1), ("hasContent", -1)])
 
     user_id = current_user["_id"] if current_user else None
 
@@ -358,10 +358,24 @@ async def get_product_reviews(
         "status": "active"
     })
 
-    reviews = await db[REVIEWS_COL].find({
-        "productId": product_id,
-        "status": "active"
-    }).sort(sort_field[0], sort_field[1]).skip(offset).limit(limit).to_list(length=limit)
+    # 4. aggregation으로 hasContent 계산 후 정렬
+    pipeline = [
+        {"$match": {"productId": product_id, "status": "active"}},
+        {"$addFields": {
+            "hasContent": {
+                "$and": [
+                    {"$ne": ["$content", None]},
+                    {"$ne": ["$content", ""]},
+                    {"$gt": [{"$strLenCP": {"$ifNull": ["$content", ""]}}, 0]}
+                ]
+            }
+        }},
+        {"$sort": {field: direction for field, direction in sort_config}},
+        {"$skip": offset},
+        {"$limit": limit}
+    ]
+
+    reviews = await db[REVIEWS_COL].aggregate(pipeline).to_list(length=limit)
 
     # 4. 응답 변환 (None 값 처리)
     review_responses = []
