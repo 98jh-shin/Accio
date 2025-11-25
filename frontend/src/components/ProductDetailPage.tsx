@@ -160,6 +160,7 @@ export function ProductDetailPage() {
   // 리뷰 관련 state
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewsData, setReviewsData] = useState<Review[]>([]);
+  const [reviewsTotal, setReviewsTotal] = useState(0); // API에서 반환하는 전체 리뷰 개수
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
   const [selectedReviewTag, setSelectedReviewTag] = useState<string | null>(
     null
@@ -449,9 +450,11 @@ export function ProductDetailPage() {
 
         const response = await getProductReviews(productId, { sort: apiSort });
         setReviewsData(response.reviews);
+        setReviewsTotal(response.total); // 전체 리뷰 개수 저장
       } catch (err) {
         console.error("[ProductDetail] 리뷰 로드 실패:", err);
         setReviewsData([]);
+        setReviewsTotal(0);
       }
     };
 
@@ -561,13 +564,8 @@ export function ProductDetailPage() {
       // Optimistic update: 새 리뷰를 목록 맨 앞에 추가
       setReviewsData([newReview, ...reviewsData]);
 
-      // reviewCount만 +1 (평점은 서버값 신뢰, 새로고침 시 반영)
-      if (product) {
-        setProduct({
-          ...product,
-          reviewCount: product.reviewCount + 1,
-        });
-      }
+      // reviewsTotal +1 (평점은 서버값 신뢰, 새로고침 시 반영)
+      setReviewsTotal((prev) => prev + 1);
     } catch (err: any) {
       // 에러는 ReviewForm에서 처리
       throw err;
@@ -636,13 +634,8 @@ export function ProductDetailPage() {
       // Optimistic update: 삭제된 리뷰 제거
       setReviewsData(reviewsData.filter((r) => r.reviewId !== reviewId));
 
-      // reviewCount -1 (평점은 서버값 신뢰, 새로고침 시 반영)
-      if (product) {
-        setProduct({
-          ...product,
-          reviewCount: Math.max(0, product.reviewCount - 1),
-        });
-      }
+      // reviewsTotal -1 (평점은 서버값 신뢰, 새로고침 시 반영)
+      setReviewsTotal((prev) => Math.max(0, prev - 1));
     } catch (err: any) {
       toast.error(err.response?.data?.detail || "리뷰 삭제에 실패했습니다.");
     }
@@ -947,7 +940,7 @@ export function ProductDetailPage() {
                           {product.rating.toFixed(1)}
                         </div>
                         <div className="mt-1 text-sm text-gray-500">
-                          총 {product.reviewCount}개 리뷰
+                          총 {reviewsTotal}개 리뷰
                         </div>
                       </div>
                       <div className="flex items-center gap-1">

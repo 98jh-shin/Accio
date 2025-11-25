@@ -151,8 +151,8 @@ async def get_optional_current_user(
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     """
-    ���̽� �α��� ������ �ʿ䰡 ���� API���� ����ڸ� ���õ� �� �ִ� helper
-    (401/404 ���� ��θ� None�� ��ȯ)
+    로그인 여부가 필수가 아닌 API에서 사용자를 선택적으로 가져오는 helper
+    (401/404 에러 대신 None 반환)
     """
     try:
         return await get_current_user(request, db)
