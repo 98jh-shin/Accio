@@ -64,6 +64,12 @@ class GeminiClient:
                 logger.warning("[Gemini Image] Empty image_bytes received")
                 return None
 
+            # 이미지 크기 제한 (5MB)
+            MAX_IMAGE_SIZE = 5 * 1024 * 1024
+            if len(image_bytes) > MAX_IMAGE_SIZE:
+                logger.warning(f"[Gemini Image] Image too large: {len(image_bytes)} bytes (max: {MAX_IMAGE_SIZE})")
+                return None
+
             logger.info(f"[Gemini Image] Starting image analysis, size={len(image_bytes)} bytes, type={mime_type}")
 
             # Base64 인코딩
@@ -91,18 +97,18 @@ class GeminiClient:
                         contents={"role": "user", "parts": parts},
                         config={
                             "temperature": 0.3,
-                            "max_output_tokens": 4000,  # thinking 토큰 포함 여유있게
+                            "max_output_tokens": 4000,  # Gemini 2.5 thinking 토큰 포함 필요
                         }
                     )
                     break  # 성공하면 루프 종료
                 except genai_errors.ServerError as server_err:
                     # 503 서버 과부하 등 재시도 가능한 에러
-                    if attempt < max_retries - 1:
-                        wait_time = (attempt + 1) * 2  # 2초, 4초
-                        logger.warning(f"[Gemini Image] Server error, retry {attempt + 1}/{max_retries} after {wait_time}s: {server_err}")
-                        await asyncio.sleep(wait_time)
-                    else:
-                        raise  # 마지막 시도면 예외 발생
+                    if attempt == max_retries - 1:
+                        logger.error(f"[Gemini Image] All {max_retries} retries failed: {server_err}")
+                        return None  # 예외 대신 None 반환으로 통일 (fallback 처리)
+                    wait_time = (attempt + 1) * 2  # 2초, 4초
+                    logger.warning(f"[Gemini Image] Server error, retry {attempt + 1}/{max_retries} after {wait_time}s: {server_err}")
+                    await asyncio.sleep(wait_time)
 
             if response is None:
                 return None
