@@ -5,6 +5,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  Settings,
+  RotateCcw,
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -22,6 +24,16 @@ interface ClaimItem {
   selected_size?: string;
 }
 
+interface AIAnalysis {
+  seller_fault: boolean;
+  sentiment: "angry" | "disappointed" | "neutral";
+  priority: "high" | "medium" | "low";
+  keywords: string[];
+  severity: "high" | "medium" | "low";
+  suggested_action: string;
+  estimated_shipping_fee: number;
+}
+
 interface Claim {
   id: string;
   claim_id: string;
@@ -37,6 +49,7 @@ interface Claim {
   created_at: string;
   updated_at: string;
   category?: string;
+  ai_analysis?: AIAnalysis;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -79,6 +92,13 @@ const CATEGORY_KEYS = Object.keys(CATEGORY_LABELS) as Array<
   keyof typeof CATEGORY_LABELS
 >;
 
+interface FilterState {
+  priorities: Array<"high" | "medium" | "low">;
+  sentiments: Array<"angry" | "disappointed" | "neutral">;
+  sellerFault: "all" | "seller" | "customer";
+  statuses: Array<"pending" | "approved" | "rejected" | "completed">;
+}
+
 interface ClaimManagementTabProps {
   onPendingCountChange?: (count: number) => void;
 }
@@ -97,8 +117,16 @@ export function ClaimManagementTab({
   const [showRightArrow, setShowRightArrow] = useState(true);
   const [expandedClaimId, setExpandedClaimId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [showFilterPopover, setShowFilterPopover] = useState(false);
+  const [filters, setFilters] = useState<FilterState>({
+    priorities: [],
+    sentiments: [],
+    sellerFault: "all",
+    statuses: [],
+  });
   const itemsPerPage = 7;
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchAllClaims();
@@ -106,7 +134,24 @@ export function ClaimManagementTab({
 
   useEffect(() => {
     filterClaims();
-  }, [activeCategory, allClaims]);
+  }, [activeCategory, allClaims, filters]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        filterRef.current &&
+        !filterRef.current.contains(event.target as Node)
+      ) {
+        setShowFilterPopover(false);
+      }
+    };
+
+    if (showFilterPopover) {
+      document.addEventListener("mousedown", handleClickOutside);
+      return () =>
+        document.removeEventListener("mousedown", handleClickOutside);
+    }
+  }, [showFilterPopover]);
 
   useEffect(() => {
     if (onPendingCountChange) {
@@ -130,6 +175,64 @@ export function ClaimManagementTab({
         scrollContainerRef.current;
       setShowLeftArrow(scrollLeft > 0);
       setShowRightArrow(scrollLeft < scrollWidth - clientWidth - 10);
+    }
+  };
+
+  const calculatePriorityLevel = (
+    claim: Claim
+  ): "urgent" | "high" | "medium" | "low" => {
+    if (!claim.ai_analysis) return "low";
+
+    const { priority, sentiment } = claim.ai_analysis;
+
+    // priority: high + sentiment: angry = urgent
+    if (priority === "high" && sentiment === "angry") return "urgent";
+    // priority: high + sentiment: disappointed = high
+    if (priority === "high") return "high";
+    // priority: medium + sentiment: angry = high
+    if (priority === "medium" && sentiment === "angry") return "high";
+    // priority: medium = medium
+    if (priority === "medium") return "medium";
+    // priority: low = low
+    return "low";
+  };
+
+  const getSentimentEmoji = (sentiment?: string) => {
+    switch (sentiment) {
+      case "angry":
+        return "😠";
+      case "disappointed":
+        return "😐";
+      case "neutral":
+        return "😑";
+      default:
+        return "—";
+    }
+  };
+
+  const getPriorityBadgeColor = (level: "urgent" | "high" | "medium" | "low") => {
+    switch (level) {
+      case "urgent":
+        return "bg-red-100 text-red-800";
+      case "high":
+        return "bg-orange-100 text-orange-800";
+      case "medium":
+        return "bg-yellow-100 text-yellow-800";
+      case "low":
+        return "bg-green-100 text-green-800";
+    }
+  };
+
+  const getPriorityLabel = (level: "urgent" | "high" | "medium" | "low") => {
+    switch (level) {
+      case "urgent":
+        return "🔴 긴급";
+      case "high":
+        return "🟠 높음";
+      case "medium":
+        return "🟡 중간";
+      case "low":
+        return "🟢 낮음";
     }
   };
 
@@ -170,11 +273,77 @@ export function ClaimManagementTab({
   };
 
   const filterClaims = () => {
-    if (!activeCategory) {
-      setClaims(allClaims);
-    } else {
-      setClaims(allClaims.filter((claim) => claim.category === activeCategory));
+    let filtered = allClaims;
+
+    // 카테고리 필터
+    if (activeCategory) {
+      filtered = filtered.filter((claim) => claim.category === activeCategory);
     }
+
+    // 우선순위 필터
+    if (filters.priorities.length > 0) {
+      filtered = filtered.filter((claim) => {
+        const priorityLevel = calculatePriorityLevel(claim);
+
+        if (!claim.ai_analysis) return false;
+
+        // urgent는 high + angry로만 구성되므로 별도 처리
+        if (
+          filters.priorities.includes("high") &&
+          priorityLevel === "urgent"
+        ) {
+          return true;
+        }
+
+        return filters.priorities.some((p) => {
+          if (p === "high" && priorityLevel === "high") return true;
+          if (p === "medium" && priorityLevel === "medium") return true;
+          if (p === "low" && priorityLevel === "low") return true;
+          return false;
+        });
+      });
+    }
+
+    // 감정 필터
+    if (filters.sentiments.length > 0) {
+      filtered = filtered.filter((claim) =>
+        filters.sentiments.includes(claim.ai_analysis?.sentiment || "neutral")
+      );
+    }
+
+    // 책임자 필터
+    if (filters.sellerFault !== "all") {
+      filtered = filtered.filter((claim) => {
+        const isSellerFault = claim.ai_analysis?.seller_fault ?? false;
+        if (filters.sellerFault === "seller") return isSellerFault;
+        if (filters.sellerFault === "customer") return !isSellerFault;
+        return true;
+      });
+    }
+
+    // 상태 필터
+    if (filters.statuses.length > 0) {
+      filtered = filtered.filter((claim) =>
+        filters.statuses.includes(claim.status)
+      );
+    }
+
+    // 우선순위 기반 정렬
+    filtered.sort((a, b) => {
+      const priorityOrder: Record<string, number> = {
+        urgent: 0,
+        high: 1,
+        medium: 2,
+        low: 3,
+      };
+
+      const aLevel = calculatePriorityLevel(a);
+      const bLevel = calculatePriorityLevel(b);
+
+      return priorityOrder[aLevel] - priorityOrder[bLevel];
+    });
+
+    setClaims(filtered);
     setCurrentPage(1);
   };
 
@@ -278,10 +447,159 @@ export function ClaimManagementTab({
     }
   };
 
-  const pendingCount = claims.filter((c) => c.status === "pending").length;
+  const activeFilterCount =
+    filters.priorities.length +
+    filters.sentiments.length +
+    (filters.sellerFault !== "all" ? 1 : 0) +
+    filters.statuses.length;
 
   return (
     <div className="space-y-6">
+      {/* 헤더 - 제목 + 검색 + 필터 */}
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-xl font-semibold text-gray-900">클레임 관리</h2>
+        <div className="flex items-center gap-2">
+          <div className="relative" ref={filterRef}>
+            <button
+              onClick={() => setShowFilterPopover(!showFilterPopover)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
+                activeFilterCount > 0
+                  ? "bg-brand-orange text-white hover:bg-orange-600"
+                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              }`}>
+              <Settings className="h-4 w-4" />
+              <span className="text-sm font-medium">필터</span>
+              {activeFilterCount > 0 && (
+                <span className="ml-1 inline-flex items-center justify-center h-5 w-5 rounded-full bg-white/20 text-xs font-semibold">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            {/* 필터 팝오버 */}
+            {showFilterPopover && (
+              <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-xl border border-gray-200 z-50 p-5 space-y-5">
+                {/* 우선순위 + 감정 */}
+                <div className="space-y-3">
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    우선순위 + 감정
+                  </h3>
+                  <div className="space-y-2">
+                    {[
+                      { level: "high" as const, label: "🔴 긴급 (화남)", sentiment: "angry" },
+                      { level: "high" as const, label: "🟠 높음 (화남)", sentiment: "angry" },
+                      { level: "medium" as const, label: "🟡 중간 (실망)", sentiment: "disappointed" },
+                      { level: "low" as const, label: "🟢 낮음 (중립)", sentiment: "neutral" },
+                    ].map((item) => (
+                      <label
+                        key={item.label}
+                        className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={filters.priorities.includes(item.level)}
+                          onChange={(e) => {
+                            setFilters((prev) => ({
+                              ...prev,
+                              priorities: e.target.checked
+                                ? [...prev.priorities, item.level]
+                                : prev.priorities.filter((p) => p !== item.level),
+                              sentiments: e.target.checked
+                                ? [...prev.sentiments, item.sentiment as "angry" | "disappointed" | "neutral"]
+                                : prev.sentiments.filter((s) => s !== item.sentiment),
+                            }));
+                          }}
+                          className="rounded"
+                        />
+                        <span className="text-sm text-gray-700">{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 책임자 */}
+                <div className="space-y-3 border-t pt-3">
+                  <h3 className="text-sm font-semibold text-gray-900">책임자</h3>
+                  <div className="space-y-2">
+                    {[
+                      { value: "all" as const, label: "전체" },
+                      { value: "seller" as const, label: "판매자 책임" },
+                      { value: "customer" as const, label: "고객 책임" },
+                    ].map((item) => (
+                      <label
+                        key={item.value}
+                        className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="seller_fault"
+                          checked={filters.sellerFault === item.value}
+                          onChange={() =>
+                            setFilters((prev) => ({
+                              ...prev,
+                              sellerFault: item.value,
+                            }))
+                          }
+                          className="rounded-full"
+                        />
+                        <span className="text-sm text-gray-700">{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 상태 */}
+                <div className="space-y-3 border-t pt-3">
+                  <h3 className="text-sm font-semibold text-gray-900">상태</h3>
+                  <div className="space-y-2">
+                    {[
+                      { value: "pending" as const, label: "처리 대기" },
+                      { value: "approved" as const, label: "승인됨" },
+                      { value: "rejected" as const, label: "거부됨" },
+                      { value: "completed" as const, label: "완료" },
+                    ].map((item) => (
+                      <label
+                        key={item.value}
+                        className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={filters.statuses.includes(item.value)}
+                          onChange={(e) => {
+                            setFilters((prev) => ({
+                              ...prev,
+                              statuses: e.target.checked
+                                ? [...prev.statuses, item.value]
+                                : prev.statuses.filter((s) => s !== item.value),
+                            }));
+                          }}
+                          className="rounded"
+                        />
+                        <span className="text-sm text-gray-700">{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 초기화 */}
+                {activeFilterCount > 0 && (
+                  <button
+                    onClick={() => {
+                      setFilters({
+                        priorities: [],
+                        sentiments: [],
+                        sellerFault: "all",
+                        statuses: [],
+                      });
+                    }}
+                    className="w-full flex items-center justify-center gap-2 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded border border-gray-200 transition-colors">
+                    <RotateCcw className="h-4 w-4" />
+                    초기화
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* 카테고리 탭 - 가로 스크롤 가능 */}
       <div className="flex items-center gap-2 max-w-[1000px] mx-auto">
         {showLeftArrow && (
@@ -362,14 +680,16 @@ export function ClaimManagementTab({
             <div className="border rounded-lg overflow-hidden">
               {/* 테이블 헤더 */}
               <div className="bg-gray-50 border-b">
-                <div className="grid grid-cols-8 gap-4 px-6 py-3 text-sm font-semibold text-gray-700">
-                  <div>클레임번호</div>
-                  <div>주문번호</div>
-                  <div>상품명</div>
+                <div className="grid grid-cols-11 gap-3 px-6 py-3 text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                  <div className="col-span-2">상품명</div>
                   <div>타입</div>
+                  <div>책임자</div>
+                  <div>우선순위</div>
                   <div>환불액</div>
                   <div>상태</div>
                   <div>신청일</div>
+                  <div>클레임번호</div>
+                  <div>주문번호</div>
                   <div></div>
                 </div>
               </div>
@@ -391,33 +711,85 @@ export function ClaimManagementTab({
                           )
                         }
                         className="w-full hover:bg-gray-50 transition-colors text-left">
-                        <div className="grid grid-cols-8 gap-4 px-6 py-4 text-sm">
-                          <div className="truncate font-medium text-gray-900">
-                            {claim.claim_id}
+                        <div className="grid grid-cols-11 gap-3 px-6 py-4 text-sm items-center">
+                          {/* 상품명 */}
+                          <div className="col-span-2 truncate">
+                            <p className="font-medium text-gray-900 truncate">
+                              {claim.items[0]?.product_name || "-"}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              {claim.items.length > 1 &&
+                                `외 ${claim.items.length - 1}개`}
+                            </p>
                           </div>
-                          <div className="truncate text-gray-600">
-                            {claim.order_id}
-                          </div>
-                          <div className="truncate text-gray-600">
-                            {claim.items[0]?.product_name || "-"}
-                          </div>
+
+                          {/* 타입 */}
                           <div>
-                            <Badge className="bg-brand-orange text-white">
+                            <Badge className="bg-brand-orange text-white text-xs">
                               {TYPE_LABELS[claim.type]}
                             </Badge>
                           </div>
+
+                          {/* 책임자 */}
+                          <div className="text-center">
+                            <span
+                              title={
+                                claim.ai_analysis?.seller_fault
+                                  ? "판매자 책임"
+                                  : "고객 책임"
+                              }>
+                              {claim.ai_analysis?.seller_fault ? "🏪" : "👤"}
+                            </span>
+                          </div>
+
+                          {/* 우선순위 + 감정 */}
+                          <div>
+                            <div className="flex flex-col gap-1">
+                              <Badge
+                                className={`${getPriorityBadgeColor(
+                                  calculatePriorityLevel(claim)
+                                )} text-xs text-center`}>
+                                {getPriorityLabel(
+                                  calculatePriorityLevel(claim)
+                                )}
+                              </Badge>
+                              <span className="text-xs">
+                                {getSentimentEmoji(claim.ai_analysis?.sentiment)}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* 환불액 */}
                           <div className="font-semibold text-gray-900">
                             {claim.refund_amount.toLocaleString()}원
                           </div>
+
+                          {/* 상태 */}
                           <div>
                             <Badge
-                              className={getStatusBadgeColor(claim.status)}>
+                              className={`${getStatusBadgeColor(
+                                claim.status
+                              )} text-xs`}>
                               {STATUS_LABELS[claim.status]}
                             </Badge>
                           </div>
-                          <div className="text-gray-600">
+
+                          {/* 신청일 */}
+                          <div className="text-xs text-gray-600">
                             {new Date(claim.created_at).toLocaleDateString()}
                           </div>
+
+                          {/* 클레임번호 */}
+                          <div className="text-xs font-medium text-gray-600 truncate">
+                            {claim.claim_id}
+                          </div>
+
+                          {/* 주문번호 */}
+                          <div className="text-xs text-gray-600 truncate">
+                            {claim.order_id}
+                          </div>
+
+                          {/* 확장 버튼 */}
                           <div className="flex justify-end">
                             <ChevronDown
                               className={`h-5 w-5 text-gray-400 transition-transform ${
@@ -432,6 +804,124 @@ export function ClaimManagementTab({
                       {expandedClaimId === claim.id && (
                         <div className="bg-gray-50 px-6 py-4 border-t">
                           <div className="space-y-6">
+                            {/* AI 분석 정보 */}
+                            {claim.ai_analysis && (
+                              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                                <div className="flex items-start gap-3">
+                                  <span className="text-xl">🤖</span>
+                                  <div className="flex-1 space-y-3">
+                                    <h4 className="font-semibold text-gray-900">
+                                      AI 분석 요약
+                                    </h4>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                      {/* 우선순위 */}
+                                      <div className="bg-white p-3 rounded border border-blue-100">
+                                        <p className="text-xs text-gray-600 mb-1">
+                                          우선순위
+                                        </p>
+                                        <Badge
+                                          className={getPriorityBadgeColor(
+                                            calculatePriorityLevel(claim)
+                                          )}>
+                                          {getPriorityLabel(
+                                            calculatePriorityLevel(claim)
+                                          )}
+                                        </Badge>
+                                      </div>
+
+                                      {/* 심각도 */}
+                                      <div className="bg-white p-3 rounded border border-blue-100">
+                                        <p className="text-xs text-gray-600 mb-1">
+                                          심각도
+                                        </p>
+                                        <Badge
+                                          className={
+                                            claim.ai_analysis.severity ===
+                                            "high"
+                                              ? "bg-red-100 text-red-800"
+                                              : claim.ai_analysis.severity ===
+                                                  "medium"
+                                                ? "bg-yellow-100 text-yellow-800"
+                                                : "bg-green-100 text-green-800"
+                                          }>
+                                          {claim.ai_analysis.severity ===
+                                          "high"
+                                            ? "높음"
+                                            : claim.ai_analysis.severity ===
+                                                "medium"
+                                              ? "중간"
+                                              : "낮음"}
+                                        </Badge>
+                                      </div>
+
+                                      {/* 책임자 */}
+                                      <div className="bg-white p-3 rounded border border-blue-100">
+                                        <p className="text-xs text-gray-600 mb-1">
+                                          책임자
+                                        </p>
+                                        <p className="text-sm font-medium text-gray-900">
+                                          {claim.ai_analysis.seller_fault
+                                            ? "🏪 판매자 책임"
+                                            : "👤 고객 책임"}
+                                        </p>
+                                      </div>
+
+                                      {/* 고객 감정 */}
+                                      <div className="bg-white p-3 rounded border border-blue-100">
+                                        <p className="text-xs text-gray-600 mb-1">
+                                          고객 감정
+                                        </p>
+                                        <p className="text-sm font-medium text-gray-900">
+                                          {getSentimentEmoji(
+                                            claim.ai_analysis.sentiment
+                                          )}{" "}
+                                          {claim.ai_analysis.sentiment ===
+                                          "angry"
+                                            ? "화남"
+                                            : claim.ai_analysis.sentiment ===
+                                                "disappointed"
+                                              ? "실망"
+                                              : "중립"}
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    {/* 권장 조치사항 */}
+                                    <div className="bg-white p-3 rounded border border-blue-100">
+                                      <p className="text-xs text-gray-600 mb-1">
+                                        권장 조치사항
+                                      </p>
+                                      <p className="text-sm text-gray-800">
+                                        {claim.ai_analysis.suggested_action}
+                                      </p>
+                                    </div>
+
+                                    {/* 주요 키워드 */}
+                                    {claim.ai_analysis.keywords &&
+                                      claim.ai_analysis.keywords.length > 0 && (
+                                        <div className="bg-white p-3 rounded border border-blue-100">
+                                          <p className="text-xs text-gray-600 mb-2">
+                                            주요 키워드
+                                          </p>
+                                          <div className="flex flex-wrap gap-2">
+                                            {claim.ai_analysis.keywords.map(
+                                              (keyword, idx) => (
+                                                <Badge
+                                                  key={idx}
+                                                  className="bg-blue-100 text-blue-800 text-xs">
+                                                  {keyword}
+                                                </Badge>
+                                              )
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
                             {/* 상품 목록 */}
                             <div>
                               <h4 className="mb-3 text-sm font-semibold text-gray-900">
