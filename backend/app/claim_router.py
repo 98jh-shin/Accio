@@ -134,7 +134,6 @@ async def cancel_order(
         "images": [],
         "status": "pending",
         "refund_amount": order.get("amount", 0),
-        "category": request.category,
         "created_at": datetime.now(timezone.utc),
         "updated_at": datetime.now(timezone.utc),
     }
@@ -147,8 +146,7 @@ async def cancel_order(
 
     return ClaimOut(
         id=str(created_claim["_id"]),
-        category=created_claim.get("ai_analysis", {}).get("category"),
-        **{k: v for k, v in created_claim.items() if k != "_id" and k != "ai_analysis"}
+        **{k: v for k, v in created_claim.items() if k != "_id"}
     )
 
 
@@ -251,7 +249,6 @@ async def request_return(
         "images": request.images,
         "status": "pending",
         "refund_amount": refund_amount,
-        "category": request.category,
         "created_at": datetime.now(timezone.utc),
         "updated_at": datetime.now(timezone.utc),
     }
@@ -264,8 +261,7 @@ async def request_return(
 
     return ClaimOut(
         id=str(created_claim["_id"]),
-        category=created_claim.get("ai_analysis", {}).get("category"),
-        **{k: v for k, v in created_claim.items() if k != "_id" and k != "ai_analysis"}
+        **{k: v for k, v in created_claim.items() if k != "_id"}
     )
 
 

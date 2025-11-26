@@ -4,6 +4,18 @@ from datetime import datetime
 from typing import Literal
 
 
+class AIAnalysis(BaseModel):
+    """AI 분석 결과"""
+    category: str | None = None
+    seller_fault: bool | None = None
+    sentiment: Literal["angry", "disappointed", "neutral"] | None = None
+    priority: Literal["high", "medium", "low"] | None = None
+    keywords: list[str] = Field(default_factory=list)
+    severity: Literal["high", "medium", "low"] | None = None
+    suggested_action: str | None = None
+    estimated_shipping_fee: int = 0
+
+
 class ClaimItemBase(BaseModel):
     """클레임할 상품 정보"""
     product_id: str
@@ -20,7 +32,6 @@ class CancelOrderRequest(BaseModel):
     order_id: str
     reason: Literal["change_mind", "duplicate_order", "wrong_product", "other"]
     reason_detail: str | None = None
-    category: str | None = None
 
 
 class ReturnRequest(BaseModel):
@@ -30,7 +41,6 @@ class ReturnRequest(BaseModel):
     reason: Literal["defective", "wrong_product", "not_as_described", "change_mind", "other"]
     reason_detail: str | None = None
     images: list[str] = Field(default_factory=list)  # 증빙 사진 URL
-    category: str | None = None
 
 
 class ClaimOut(BaseModel):
@@ -53,7 +63,7 @@ class ClaimOut(BaseModel):
     approved_at: datetime | None = None
     rejected_at: datetime | None = None
     rejection_reason: str | None = None
-    category: str | None = None
+    ai_analysis: AIAnalysis | None = None
 
 
 class ClaimListResponse(BaseModel):
