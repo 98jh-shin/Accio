@@ -1,4 +1,5 @@
 import { Search, Sparkles, Eye, Edit, Trash2, Loader2 } from "lucide-react";
+import { useState } from "react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Input } from "../ui/input";
@@ -10,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../ui/select";
+import { ProductReviewsPage } from "./ProductReviewsPage";
 
 interface SellerProduct {
   id: number;
@@ -56,6 +58,23 @@ export function ProductManagementTab({
   handleDeleteProduct,
   setEditingProduct,
 }: ProductManagementTabProps) {
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(
+    null
+  );
+
+  // 리뷰 페이지가 열린 경우
+  if (selectedProductId !== null) {
+    const selectedProduct = sellerProducts.find((p) => p.id === selectedProductId);
+    if (selectedProduct) {
+      return (
+        <ProductReviewsPage
+          product={selectedProduct}
+          onBack={() => setSelectedProductId(null)}
+        />
+      );
+    }
+  }
+
   return (
     <div className="p-8">
       {/* 검색 및 필터 */}
@@ -255,7 +274,10 @@ export function ProductManagementTab({
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelectedProductId(product.id)}>
                           <Eye className="h-4 w-4" />
                         </Button>
                         <Button
