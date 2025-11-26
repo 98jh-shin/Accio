@@ -51,6 +51,17 @@ def set_cookie(resp: Response, key: str, value: str, max_age: int | None):
     )
 
 
+def clear_cookie(resp: Response, key: str):
+    resp.delete_cookie(
+        key=key,
+        path="/",
+        domain=COOKIE_DOMAIN,
+        secure=COOKIE_SECURE,
+        httponly=True,
+        samesite="lax",
+    )
+
+
 @router.post("/register", response_model=BasicResp, status_code=201)
 async def register(payload: UserIn, db: AsyncIOMotorDatabase = Depends(get_db)):
     exists = await db[USERS_COL].find_one({"email": payload.email})
@@ -236,8 +247,8 @@ async def logout(request: Request, response: Response, db: AsyncIOMotorDatabase 
             print(f"[Logout] 로그아웃 처리 중 오류: {e}")
 
     # 쿠키 삭제 - 설정 시와 동일한 속성 사용
-    response.delete_cookie(COOKIE_ACCESS, path="/", samesite="lax", httponly=True)
-    response.delete_cookie(COOKIE_REFRESH, path="/", samesite="lax", httponly=True)
+    clear_cookie(response, COOKIE_ACCESS)
+    clear_cookie(response, COOKIE_REFRESH)
     return {"message": "로그아웃 완료"}
 
 
