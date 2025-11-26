@@ -93,7 +93,7 @@ const CATEGORY_KEYS = Object.keys(CATEGORY_LABELS) as Array<
 >;
 
 interface FilterState {
-  priorities: Array<"high" | "medium" | "low">;
+  priorityLevels: Array<"urgent" | "high" | "medium" | "low">;
   sentiments: Array<"angry" | "disappointed" | "neutral">;
   sellerFault: "all" | "seller" | "customer";
   statuses: Array<"pending" | "approved" | "rejected" | "completed">;
@@ -120,7 +120,7 @@ export function ClaimManagementTab({
   const [showFilterPopover, setShowFilterPopover] = useState(false);
   const [showCategoryPopover, setShowCategoryPopover] = useState(false);
   const [filters, setFilters] = useState<FilterState>({
-    priorities: [],
+    priorityLevels: [],
     sentiments: [],
     sellerFault: "all",
     statuses: [],
@@ -321,32 +321,24 @@ export function ClaimManagementTab({
       );
     }
 
-    // 우선순위 필터
-    if (filters.priorities.length > 0) {
+    // 우선순위 필터 (우선순위 + 감정 필터 함께 처리)
+    if (filters.priorityLevels.length > 0 || filters.sentiments.length > 0) {
       filtered = filtered.filter((claim) => {
         const priorityLevel = calculatePriorityLevel(claim);
+        const sentiment = claim.ai_analysis?.sentiment || "neutral";
 
-        if (!claim.ai_analysis) return false;
-
-        // urgent는 high + angry로만 구성되므로 별도 처리
-        if (filters.priorities.includes("high") && priorityLevel === "urgent") {
-          return true;
+        // 우선순위 필터가 있으면 우선순위로 필터
+        if (filters.priorityLevels.length > 0) {
+          if (!filters.priorityLevels.includes(priorityLevel)) return false;
         }
 
-        return filters.priorities.some((p) => {
-          if (p === "high" && priorityLevel === "high") return true;
-          if (p === "medium" && priorityLevel === "medium") return true;
-          if (p === "low" && priorityLevel === "low") return true;
-          return false;
-        });
-      });
-    }
+        // 우선순위 필터가 없으면 감정 필터로 필터 (둘 다 활성화되면 우선순위만 사용)
+        if (filters.priorityLevels.length === 0 && filters.sentiments.length > 0) {
+          if (!filters.sentiments.includes(sentiment)) return false;
+        }
 
-    // 감정 필터
-    if (filters.sentiments.length > 0) {
-      filtered = filtered.filter((claim) =>
-        filters.sentiments.includes(claim.ai_analysis?.sentiment || "neutral")
-      );
+        return true;
+      });
     }
 
     // 책임자 필터
@@ -486,7 +478,7 @@ export function ClaimManagementTab({
   };
 
   const filterOnlyCount =
-    filters.priorities.length +
+    filters.priorityLevels.length +
     filters.sentiments.length +
     (filters.sellerFault !== "all" ? 1 : 0) +
     filters.statuses.length;
@@ -571,7 +563,7 @@ export function ClaimManagementTab({
                   <div className="space-y-2">
                     {[
                       {
-                        level: "high" as const,
+                        level: "urgent" as const,
                         label: "긴급 (화남)",
                         sentiment: "angry",
                       },
@@ -596,25 +588,14 @@ export function ClaimManagementTab({
                         className="flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={filters.priorities.includes(item.level)}
+                          checked={filters.priorityLevels.includes(item.level)}
                           onChange={(e) => {
                             setFilters((prev) => ({
                               ...prev,
-                              priorities: e.target.checked
-                                ? [...prev.priorities, item.level]
-                                : prev.priorities.filter(
+                              priorityLevels: e.target.checked
+                                ? [...prev.priorityLevels, item.level]
+                                : prev.priorityLevels.filter(
                                     (p) => p !== item.level
-                                  ),
-                              sentiments: e.target.checked
-                                ? [
-                                    ...prev.sentiments,
-                                    item.sentiment as
-                                      | "angry"
-                                      | "disappointed"
-                                      | "neutral",
-                                  ]
-                                : prev.sentiments.filter(
-                                    (s) => s !== item.sentiment
                                   ),
                             }));
                           }}
@@ -701,7 +682,7 @@ export function ClaimManagementTab({
                   <button
                     onClick={() => {
                       setFilters({
-                        priorities: [],
+                        priorityLevels: [],
                         sentiments: [],
                         sellerFault: "all",
                         statuses: [],
