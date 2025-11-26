@@ -10,10 +10,12 @@ from PIL import Image
 import io
 
 from .database import get_db
-from .models import PRODUCTS_COL, REVIEWS_COL
+from .models import PRODUCTS_COL, REVIEWS_COL, REVIEW_SUMMARIES_COL
 from .user_router import get_current_user
 from .s3_client import s3_client
 from .utils import find_document_by_id, update_document_by_id
+from .bedrock_client import bedrock_client
+from .prompts import REVIEW_SUMMARY_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +90,15 @@ class ReviewListResponse(BaseModel):
     reviews: List[ReviewResponse]
     ratingDistribution: List[RatingDistribution] = []  # 평점별 분포 (5,4,3,2,1)
     topicDistribution: List[TopicDistribution] = []  # 토픽별 분포
+
+
+class ReviewSummaryResponse(BaseModel):
+    """리뷰 요약 응답"""
+    productId: str
+    summary: str  # AI 요약 내용
+    averageRating: float
+    totalReviews: int
+    generatedAt: str
 
 
 class HelpfulResponse(BaseModel):
@@ -336,6 +347,9 @@ async def create_review(
     # 6. 평균 평점 업데이트
     await update_product_rating(db, product_id)
 
+    # 7. 리뷰 요약 캐시 무효화
+    await invalidate_review_summary_cache(db, product_id)
+
     logger.info(
         f"[Review] 리뷰 작성 완료: product_id={product_id}, user_id={user_id}, review_id={review_id}")
 
@@ -555,7 +569,10 @@ async def update_review(
     if review_data.rating is not None:
         await update_product_rating(db, review["productId"])
 
-    # 7. 수정된 리뷰 조회
+    # 7. 리뷰 요약 캐시 무효화
+    await invalidate_review_summary_cache(db, review["productId"])
+
+    # 8. 수정된 리뷰 조회
     updated_review = await db[REVIEWS_COL].find_one({"reviewId": review_id})
 
     logger.info(f"[Review] 리뷰 수정 완료: review_id={review_id}")
@@ -598,6 +615,9 @@ async def delete_review(
 
     # 5. 평균 평점 업데이트
     await update_product_rating(db, review["productId"])
+
+    # 6. 리뷰 요약 캐시 무효화
+    await invalidate_review_summary_cache(db, review["productId"])
 
     logger.info(f"[Review] 리뷰 삭제 완료: review_id={review_id}")
 
@@ -730,3 +750,131 @@ async def get_my_reviews(
         f"[Review] 내 리뷰 조회: user_id={user_id}, total={total}, returned={len(review_responses)}")
 
     return ReviewListResponse(total=total, reviews=review_responses)
+
+
+async def invalidate_review_summary_cache(db: AsyncIOMotorDatabase, product_id: str):
+    """리뷰 요약 캐시 무효화"""
+    try:
+        await db[REVIEW_SUMMARIES_COL].delete_one({"productId": product_id})
+        logger.info(f"[Cache] 리뷰 요약 캐시 무효화: product_id={product_id}")
+    except Exception as e:
+        logger.error(f"[Cache] 캐시 무효화 실패: {e}")
+
+
+@router.get("/products/{product_id}/review-summary", response_model=ReviewSummaryResponse)
+async def get_review_summary(
+    product_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    """
+    상품의 모든 리뷰를 분석하여 AI 요약 생성 (캐싱)
+
+    - 로그인 불필요
+    - 캐시가 있으면 즉시 반환
+    - 캐시 없으면 AI로 생성 후 7일 저장
+    - 버튼 클릭 시 온디맨드 호출
+    """
+    # 1. 상품 존재 여부 확인
+    product = await get_product(db, product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다")
+
+    # 2. 캐시 확인
+    cached = await db[REVIEW_SUMMARIES_COL].find_one({"productId": product_id})
+    if cached:
+        logger.info(f"[Cache] 요약 캐시 히트: product_id={product_id}")
+        return ReviewSummaryResponse(**cached)
+
+    # 3. 모든 활성 리뷰 조회
+    reviews = await db[REVIEWS_COL].find({
+        "productId": product_id,
+        "status": "active"
+    }).to_list(length=None)
+
+    if not reviews:
+        # 리뷰가 없으면 간단한 메시지 반환
+        result = ReviewSummaryResponse(
+            productId=product_id,
+            summary="아직 이 상품에 대한 리뷰가 없습니다.",
+            averageRating=0,
+            totalReviews=0,
+            generatedAt=datetime.utcnow().isoformat() + "Z"
+        )
+
+        # 결과 캐싱 (리뷰 없는 경우도 캐싱)
+        await db[REVIEW_SUMMARIES_COL].update_one(
+            {"productId": product_id},
+            {"$set": result.dict()},
+            upsert=True
+        )
+        return result
+
+    # 4. 리뷰 데이터 준비
+    reviews_text = []
+    total_rating = 0
+
+    for review in reviews:
+        rating = review.get("rating", 0)
+        content = review.get("content", "")
+        total_rating += rating
+
+        review_line = f"평점: {rating}점"
+        if content:
+            review_line += f" / 내용: {content}"
+
+        reviews_text.append(review_line)
+
+    average_rating = round(total_rating / len(reviews), 1) if reviews else 0
+    reviews_data = "\n".join(reviews_text)
+
+    # 5. AI 요약 생성
+    try:
+        messages = [
+            {"role": "user", "content": REVIEW_SUMMARY_PROMPT + "\n\n" + reviews_data}
+        ]
+
+        response = await bedrock_client.chat_with_tools(
+            messages=messages,
+            tools=[],
+            tool_handlers={},
+            max_iterations=1,
+            temperature=0.3,
+            max_tokens=1000
+        )
+
+        summary = response.get("response", "요약을 생성할 수 없습니다.")
+
+        logger.info(
+            f"[Review] 요약 생성 완료: product_id={product_id}, reviews={len(reviews)}, rating={average_rating}")
+
+    except Exception as e:
+        logger.error(f"[Review] AI 요약 생성 실패: {e}", exc_info=True)
+        summary = f"'{product.get('title', '상품')}'에 대해 고객들은 평균 {average_rating}점을 주었습니다. 총 {len(reviews)}개의 리뷰가 있습니다."
+
+    # 6. 결과 캐싱
+    now = datetime.utcnow().isoformat() + "Z"
+    cache_data = {
+        "productId": product_id,
+        "summary": summary,
+        "averageRating": average_rating,
+        "totalReviews": len(reviews),
+        "generatedAt": now,
+        "createdAt": datetime.utcnow()  # TTL 인덱스용
+    }
+
+    await db[REVIEW_SUMMARIES_COL].update_one(
+        {"productId": product_id},
+        {"$set": cache_data},
+        upsert=True
+    )
+
+    logger.info(f"[Cache] 요약 캐시 저장: product_id={product_id}")
+
+    # 7. 응답 반환
+    return ReviewSummaryResponse(
+        productId=product_id,
+        summary=summary,
+        averageRating=average_rating,
+        totalReviews=len(reviews),
+        generatedAt=now
+    )

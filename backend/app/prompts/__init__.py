@@ -7,6 +7,7 @@ from .base_prompt import BASE_SHOPPING_ASSISTANT
 from .category_prompts import CATEGORY_PROMPTS  # 하위 호환성 유지
 from .tool_prompts import TOOL_PROMPTS, TOOL_ALIASES
 from .router_prompt import ROUTER_SYSTEM_PROMPT, ROUTER_USER_TEMPLATE
+from .reviews_summary_prompt import REVIEW_SUMMARY_PROMPT
 
 __all__ = [
     "BASE_SHOPPING_ASSISTANT",
@@ -15,4 +16,5 @@ __all__ = [
     "TOOL_ALIASES",
     "ROUTER_SYSTEM_PROMPT",
     "ROUTER_USER_TEMPLATE",
+    "REVIEW_SUMMARY_PROMPT",
 ]

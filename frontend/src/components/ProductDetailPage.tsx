@@ -30,6 +30,8 @@ import {
   toggleHelpful,
   updateReview,
   deleteReview,
+  getReviewSummary,
+  type ReviewSummaryResponse,
 } from "../api/reviews";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
@@ -167,6 +169,11 @@ export function ProductDetailPage() {
   const [topicDistribution, setTopicDistribution] = useState<
     { topic: string; count: number }[]
   >([]); // 토픽(태그) 분포 (API에서 가져옴)
+
+  // AI 요약 관련 state
+  const [reviewSummary, setReviewSummary] = useState<ReviewSummaryResponse | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
 
   const REVIEWS_PER_PAGE = 10;
 
@@ -451,6 +458,23 @@ export function ProductDetailPage() {
   const handleReviewTagClick = (tagId: string) => {
     setSelectedReviewTag((prev) => (prev === tagId ? null : tagId));
     setReviewPage(1); // 태그 변경 시 첫 페이지로
+  };
+
+  // AI 요약 로드
+  const handleLoadReviewSummary = async () => {
+    if (!productId || summaryLoading) return;
+
+    setSummaryLoading(true);
+    try {
+      const summary = await getReviewSummary(productId);
+      setReviewSummary(summary);
+      setShowSummary(true);
+    } catch (error) {
+      console.error("[ProductDetail] 요약 로드 실패:", error);
+      toast.error("요약을 불러오지 못했습니다. 다시 시도해주세요.");
+    } finally {
+      setSummaryLoading(false);
+    }
   };
 
   const handleAddToCart = () => {
@@ -869,6 +893,45 @@ export function ProductDetailPage() {
             )}
           </TabsContent>
           <TabsContent value="reviews" className="mt-6">
+            {/* Customers say 섹션 */}
+            {showSummary && reviewSummary ? (
+              <div className="mb-8 rounded-xl border border-brand-orange/20 bg-gradient-to-r from-brand-orange/5 to-transparent p-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <div className="mb-2 text-sm font-medium text-gray-600">
+                      Customers say
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-gray-800">
+                      {reviewSummary.summary}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSummary(false)}
+                    className="flex-shrink-0 text-gray-400 hover:text-gray-600"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleLoadReviewSummary}
+                disabled={summaryLoading}
+                className="mb-6 w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
+              >
+                {summaryLoading ? (
+                  <span className="flex items-center justify-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    AI 요약 생성 중...
+                  </span>
+                ) : (
+                  "AI로 리뷰 요약 받기"
+                )}
+              </button>
+            )}
+
             <div className="flex flex-col gap-6 lg:flex-row">
               <aside className="w-full space-y-4 lg:w-[280px] lg:flex-shrink-0 lg:sticky lg:top-24 lg:self-start">
                 <Card className="border-gray-200 p-6 bg-[#f7f9fa] space-y-5">

@@ -121,3 +121,22 @@ export async function uploadReviewImage(file: File): Promise<{ success: boolean;
   );
   return response.data;
 }
+
+/**
+ * 리뷰 요약 조회 (AI 요약, 캐싱됨)
+ */
+export interface ReviewSummaryResponse {
+  productId: string;
+  summary: string;
+  averageRating: number;
+  totalReviews: number;
+  generatedAt: string;
+}
+
+export async function getReviewSummary(productId: string): Promise<ReviewSummaryResponse> {
+  const response = await axios.get<ReviewSummaryResponse>(
+    `${API_BASE_URL}/api/products/${productId}/review-summary`,
+    { withCredentials: true }
+  );
+  return response.data;
+}

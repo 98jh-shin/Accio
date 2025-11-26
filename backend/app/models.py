@@ -9,6 +9,7 @@ CARTS_COL = "carts"
 PRODUCTS_COL = "products_v3"
 CLAIMS_COL = "claims"
 REVIEWS_COL = "reviews"
+REVIEW_SUMMARIES_COL = "review_summaries"
 
 
 
@@ -31,6 +32,10 @@ async def ensure_indexes(db: AsyncIOMotorDatabase):
     await db[REVIEWS_COL].create_index("userId")  # 사용자별 리뷰 조회용
     await db[REVIEWS_COL].create_index("status")  # 활성 리뷰 필터링용
     await db[REVIEWS_COL].create_index([("productId", 1), ("status", 1)])  # 복합 인덱스
+
+    # 리뷰 요약 캐시 인덱스
+    await db[REVIEW_SUMMARIES_COL].create_index("productId", unique=True)
+    await db[REVIEW_SUMMARIES_COL].create_index("createdAt", expireAfterSeconds=7*24*60*60)  # 7일 자동 삭제
 
     # 판매자 상품 관리 인덱스 (성능 최적화)
     await db[PRODUCTS_COL].create_index("sellerId")  # 판매자별 상품 조회용
