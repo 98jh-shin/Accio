@@ -3,6 +3,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from sse_starlette.sse import EventSourceResponse
+from pydantic import BaseModel
+from typing import Optional, List, Dict, Any
 from .database import get_db
 from .auth_router import router as auth_router, COOKIE_ACCESS
 from .models import ensure_indexes, PRODUCTS_COL
@@ -51,7 +53,7 @@ logger = logging.getLogger(__name__)
 
 # 대화 제한 상수
 MAX_USER_MESSAGE_LENGTH = 500  # 사용자 입력 최대 길이
-CONVERSATION_HISTORY_LIMIT = 10  # 멀티턴 대화를 위한 히스토리 개수 (기존과 동일)
+CONVERSATION_HISTORY_LIMIT = 30  # 멀티턴 대화를 위한 히스토리 개수 (10 → 30으로 증가)
 MAX_TOOL_ITERATIONS = int(os.getenv("MAX_TOOL_ITERATIONS", "5"))  # Tool 실행 최대 반복 횟수
 
 app = FastAPI(title="AI Shop API")
@@ -200,7 +202,7 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
     from .tools import SHOPPING_TOOLS, TOOL_AUTH_REQUIRED, ToolHandlers
     db = get_db()
     es = get_search_client()
-    tool_handlers_instance = ToolHandlers(db, es, redis_client=redis_client, user_id=user_id, conversation_id=conv_id)
+    tool_handlers_instance = ToolHandlers(db, es, redis_client=redis_client, user_id=user_id, conversation_id=conv_id, bedrock_client=bedrock_client)
 
     # 게스트 사용자는 인증 필요 Tool 필터링
     if not user_id:
@@ -915,7 +917,7 @@ async def chat(http_request: Request, chat_request: ChatRequest):
     from .tools import SHOPPING_TOOLS, TOOL_AUTH_REQUIRED, ToolHandlers
     db = get_db()
     es = get_search_client()
-    tool_handlers_instance = ToolHandlers(db, es, redis_client=redis_client, user_id=user_id, conversation_id=conv_id)
+    tool_handlers_instance = ToolHandlers(db, es, redis_client=redis_client, user_id=user_id, conversation_id=conv_id, bedrock_client=bedrock_client)
 
     # 게스트 사용자는 인증 필요 Tool 필터링
     if not user_id:
@@ -1323,3 +1325,77 @@ async def chat(http_request: Request, chat_request: ChatRequest):
             llm_used=False,
             processing_time_ms=int((time.time() - start_time) * 1000)
         )
+
+
+# ============================================
+# 일반 반품 신청 API (UI에서 직접 호출)
+# ============================================
+
+class ReturnRequest(BaseModel):
+    order_id: str
+    items: List[Dict[str, Any]]
+    reason: str
+    reason_detail: Optional[str] = None
+    images: Optional[List[str]] = None
+
+
+@app.post("/api/claims/return")
+async def create_return_claim(
+    http_request: Request,
+    return_request: ReturnRequest
+):
+    """
+    일반 반품 신청 API (UI에서 직접 호출)
+    AI 챗봇이 아닌 일반 UI에서 반품 신청 시 사용
+    """
+    try:
+        # JWT에서 user_id 추출
+        user_id = get_user_id_from_jwt(http_request)
+        if not user_id:
+            raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+
+        # ToolHandlers 인스턴스 생성
+        from .tools import ToolHandlers
+        from .bedrock_client import bedrock_client
+        db = get_db()
+        es = get_search_client()
+        redis_client = get_redis()
+
+        tool_handlers = ToolHandlers(
+            db, es,
+            redis_client=redis_client,
+            user_id=user_id,
+            bedrock_client=bedrock_client
+        )
+
+        # items에서 product_id 추출
+        product_ids = [item.get("product_id") for item in return_request.items if item.get("product_id")]
+
+        # 선택한 items가 없으면 전체 반품, 있으면 해당 product_id를 키워드로 사용
+        # product_id를 키워드로 사용하면 order의 items에서 정확히 매칭됨
+        product_keywords = product_ids if product_ids else None
+
+        # request_return 호출
+        # 실제 상품 정보는 서버에서 order를 조회하여 가져옴 (데이터 무결성 보장)
+        result = await tool_handlers.request_return(
+            user_id=user_id,
+            order_id=return_request.order_id,
+            reason=return_request.reason,
+            product_keywords=product_keywords,
+            reason_detail=return_request.reason_detail
+        )
+
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error", "반품 신청 실패"))
+
+        return {
+            "success": True,
+            "claim_id": result.get("claim_id"),
+            "message": result.get("message")
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[API] create_return_claim error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))

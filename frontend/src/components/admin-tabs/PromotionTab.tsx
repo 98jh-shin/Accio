@@ -211,7 +211,7 @@ export function PromotionTab() {
         applicableProducts: couponForm.applicableProducts,
       };
 
-      const response = await fetch(`/api/seller/coupons/${editingCouponId}`, {
+      const response = await fetch(`${API_URL}/api/seller/coupons/${editingCouponId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -248,7 +248,7 @@ export function PromotionTab() {
     if (!confirm("쿠폰을 삭제하시겠습니까?")) return;
 
     try {
-      const response = await fetch(`/api/seller/coupons/${couponId}`, {
+      const response = await fetch(`${API_URL}/api/seller/coupons/${couponId}`, {
         method: "DELETE",
         credentials: "include",
       });

@@ -839,6 +839,151 @@ class RedisClient:
                     return cached["list"][:limit]
             return []
 
+    # ========================
+    # 세션 컨텍스트 메모리 (최근 조회 정보 저장)
+    # ========================
+
+    async def set_session_context(
+        self,
+        user_id: str,
+        conversation_id: str,
+        context_type: str,
+        data: Dict,
+        ttl: int = 3600
+    ) -> bool:
+        """
+        세션 컨텍스트 저장 (최근 조회한 주문, 상품 등)
+
+        Args:
+            user_id: 사용자 ID
+            conversation_id: 대화 ID
+            context_type: 컨텍스트 타입 ("recent_order", "selected_product" 등)
+            data: 저장할 데이터
+            ttl: TTL (초, 기본 1시간)
+
+        Returns:
+            성공 여부
+        """
+        if not self.redis:
+            logger.warning("Redis not connected")
+            return False
+
+        try:
+            key = f"session_context:{user_id}:{conversation_id}:{context_type}"
+            await self.redis.setex(
+                key,
+                ttl,
+                json.dumps(data, ensure_ascii=False, default=str)
+            )
+            logger.info(f"[Redis] 세션 컨텍스트 저장: {context_type} for user {user_id}")
+            return True
+        except Exception as e:
+            logger.error(f"[Redis] 세션 컨텍스트 저장 실패: {e}")
+            return False
+
+    async def get_session_context(
+        self,
+        user_id: str,
+        conversation_id: str,
+        context_type: str
+    ) -> Optional[Dict]:
+        """
+        세션 컨텍스트 조회
+
+        Args:
+            user_id: 사용자 ID
+            conversation_id: 대화 ID
+            context_type: 컨텍스트 타입
+
+        Returns:
+            저장된 데이터 또는 None
+        """
+        if not self.redis:
+            logger.warning("Redis not connected")
+            return None
+
+        try:
+            key = f"session_context:{user_id}:{conversation_id}:{context_type}"
+            data = await self.redis.get(key)
+
+            if data:
+                result = json.loads(data)
+                logger.info(f"[Redis] 세션 컨텍스트 조회: {context_type} for user {user_id}")
+                return result
+
+            logger.debug(f"[Redis] 세션 컨텍스트 없음: {context_type}")
+            return None
+        except Exception as e:
+            logger.error(f"[Redis] 세션 컨텍스트 조회 실패: {e}")
+            return None
+
+    async def get_all_session_contexts(
+        self,
+        user_id: str,
+        conversation_id: str
+    ) -> Dict[str, Dict]:
+        """
+        현재 세션의 모든 컨텍스트 조회
+
+        Returns:
+            {"recent_order": {...}, "selected_product": {...}, ...}
+        """
+        if not self.redis:
+            logger.warning("Redis not connected")
+            return {}
+
+        try:
+            pattern = f"session_context:{user_id}:{conversation_id}:*"
+            keys = await self.redis.keys(pattern)
+
+            contexts = {}
+            for key in keys:
+                # key 형식: session_context:{user_id}:{conversation_id}:{context_type}
+                context_type = key.split(":")[-1]
+                data = await self.redis.get(key)
+                if data:
+                    contexts[context_type] = json.loads(data)
+
+            if contexts:
+                logger.info(f"[Redis] 세션 컨텍스트 전체 조회: {len(contexts)}개 항목")
+
+            return contexts
+        except Exception as e:
+            logger.error(f"[Redis] 세션 컨텍스트 전체 조회 실패: {e}")
+            return {}
+
+    async def delete_session_context(
+        self,
+        user_id: str,
+        conversation_id: str,
+        context_type: Optional[str] = None
+    ) -> bool:
+        """
+        세션 컨텍스트 삭제
+
+        Args:
+            context_type: None이면 모든 컨텍스트 삭제
+        """
+        if not self.redis:
+            return False
+
+        try:
+            if context_type:
+                key = f"session_context:{user_id}:{conversation_id}:{context_type}"
+                await self.redis.delete(key)
+            else:
+                # 모든 컨텍스트 삭제
+                pattern = f"session_context:{user_id}:{conversation_id}:*"
+                keys = await self.redis.keys(pattern)
+                if keys:
+                    await self.redis.delete(*keys)
+                    logger.info(f"[Redis] 세션 컨텍스트 전체 삭제: {len(keys)}개")
+
+            return True
+        except Exception as e:
+            logger.error(f"[Redis] 세션 컨텍스트 삭제 실패: {e}")
+            return False
+
 
 # 글로벌 Redis 클라이언트 인스턴스
 redis_client = RedisClient()

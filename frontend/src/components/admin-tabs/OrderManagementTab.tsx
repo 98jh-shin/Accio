@@ -140,7 +140,7 @@ export function OrderManagementTab() {
         params.set("q", searchQuery);
       }
 
-      const response = await fetch(`/api/seller/orders?${params.toString()}`, {
+      const response = await fetch(`${API_URL}/api/seller/orders?${params.toString()}`, {
         credentials: "include",
       });
       if (!response.ok) throw new Error("주문 목록 조회 실패");
@@ -166,7 +166,7 @@ export function OrderManagementTab() {
     if (!orderId) return;
     try {
       setIsUpdatingOrder(true);
-      const response = await fetch(`/api/seller/orders/${orderId}/status`, {
+      const response = await fetch(`${API_URL}/api/seller/orders/${orderId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

@@ -401,7 +401,7 @@ SHOPPING_TOOLS = [
     {
         "toolSpec": {
             "name": "request_return",
-            "description": "반품을 신청합니다. **로그인 필요**. 사용자가 '반품해줘', '지난 주에 산 신발 반품해줘' 같은 요청을 하면, 먼저 search_orders_by_product로 주문을 검색한 후 matched_item 정보를 사용하여 이 tool을 호출하세요.",
+            "description": "반품을 신청합니다. **로그인 필요**. 사용자가 '반품해줘', '지난 주에 산 신발 반품해줘' 같은 요청을 하면, 먼저 search_orders_by_product로 주문을 검색한 후 이 tool을 호출하세요. product_keywords를 비워두면 주문의 모든 상품이 반품됩니다. 실제 상품 정보(product_name, price, quantity 등)는 서버에서 자동으로 가져옵니다.",
             "inputSchema": {
                 "json": {
                     "type": "object",
@@ -410,35 +410,12 @@ SHOPPING_TOOLS = [
                             "type": "string",
                             "description": "반품할 주문 ID (search_orders_by_product 결과의 order_id 사용)"
                         },
-                        "items": {
+                        "product_keywords": {
                             "type": "array",
                             "items": {
-                                "type": "object",
-                                "properties": {
-                                    "product_id": {
-                                        "type": "string",
-                                        "description": "상품 ID (matched_item.product_id)"
-                                    },
-                                    "product_name": {
-                                        "type": "string",
-                                        "description": "상품명 (matched_item.product_name)"
-                                    },
-                                    "quantity": {
-                                        "type": "number",
-                                        "description": "반품 수량 (matched_item.quantity)"
-                                    },
-                                    "price": {
-                                        "type": "number",
-                                        "description": "상품 가격 (matched_item.price)"
-                                    },
-                                    "image_url": {
-                                        "type": "string",
-                                        "description": "상품 이미지 URL (matched_item.image_url, 선택)"
-                                    }
-                                },
-                                "required": ["product_id", "product_name", "quantity", "price"]
+                                "type": "string"
                             },
-                            "description": "반품할 상품 목록 (search_orders_by_product의 matched_item 정보 사용)"
+                            "description": "반품할 상품명 키워드 목록 (선택). 예: [\"신발\", \"운동화\"]. 비워두면 주문의 모든 상품을 반품합니다. 사용자가 특정 상품을 언급하면 해당 키워드를 포함하세요."
                         },
                         "reason": {
                             "type": "string",
@@ -450,7 +427,7 @@ SHOPPING_TOOLS = [
                             "description": "상세 반품 사유 (선택)"
                         }
                     },
-                    "required": ["order_id", "items", "reason"]
+                    "required": ["order_id", "reason"]
                 }
             }
         }
@@ -1519,6 +1496,23 @@ class ToolHandlers:
             logger.info(
                 f"[Tool] search_orders_by_product: found {len(matching_orders)} matching orders")
 
+            # 세션 컨텍스트에 최근 조회한 주문 저장
+            if matching_orders and self.redis_client and self.conversation_id:
+                try:
+                    await self.redis_client.set_session_context(
+                        user_id,
+                        self.conversation_id,
+                        "recent_orders",
+                        {
+                            "orders": matching_orders[:limit],
+                            "keyword": product_keyword,
+                            "searched_at": datetime.now().isoformat()
+                        }
+                    )
+                    logger.info(f"[Tool] 최근 조회 주문 세션에 저장: {len(matching_orders[:limit])}개")
+                except Exception as e:
+                    logger.warning(f"[Tool] 세션 컨텍스트 저장 실패 (무시): {e}")
+
             return {
                 "orders": matching_orders[:limit],
                 "total": len(matching_orders),
@@ -2285,15 +2279,15 @@ class ToolHandlers:
         self,
         user_id: str,
         order_id: str,
-        items: List[Dict[str, Any]],
         reason: str,
+        product_keywords: Optional[List[str]] = None,
         reason_detail: Optional[str] = None
     ) -> Dict[str, Any]:
         """반품 신청 Tool"""
         try:
             logger.info(
                 f"[Tool] request_return: user_id={user_id}, order_id={order_id}, reason={reason}")
-            logger.info(f"[Tool] request_return: items={items}")
+            logger.info(f"[Tool] request_return: product_keywords={product_keywords}")
 
             # 주문 조회
             order = await self.db.orders.find_one({
@@ -2377,22 +2371,57 @@ class ToolHandlers:
             random_str = str(random.randint(1000, 9999))
             claim_id = f"CL-{date_str}-{random_str}"
 
-            # 반품 금액 계산
-            refund_amount = sum(item.get("price", 0) *
-                                item.get("quantity", 1) for item in items)
-
-            # items를 DB 스키마에 맞게 변환
+            # 실제 order에서 product_keywords로 items 찾기
             formatted_items = []
-            for item in items:
-                formatted_items.append({
-                    "product_id": item.get("product_id", ""),
-                    "product_name": item.get("product_name", ""),
-                    "quantity": item.get("quantity", 1),
-                    "price": item.get("price", 0),
-                    "image_url": item.get("image_url"),
-                    "selected_color": item.get("selected_color"),
-                    "selected_size": item.get("selected_size"),
-                })
+
+            if not product_keywords or len(product_keywords) == 0:
+                # 키워드가 없으면 주문의 모든 상품 반품
+                logger.info(f"[Tool] request_return: No keywords provided, returning all items")
+                for item in order_items:
+                    formatted_items.append({
+                        "product_id": item.get("product_id", ""),
+                        "product_name": item.get("product_name", ""),
+                        "quantity": item.get("quantity", 1),
+                        "price": item.get("price", 0),
+                        "image_url": item.get("image_url"),
+                        "selected_color": item.get("selected_color"),
+                        "selected_size": item.get("selected_size"),
+                    })
+            else:
+                # 키워드로 상품 필터링
+                logger.info(f"[Tool] request_return: Filtering items by keywords: {product_keywords}")
+                for item in order_items:
+                    product_name = item.get("product_name", "").lower()
+                    # 키워드 중 하나라도 상품명에 포함되면 매칭
+                    if any(keyword.lower() in product_name for keyword in product_keywords):
+                        formatted_items.append({
+                            "product_id": item.get("product_id", ""),
+                            "product_name": item.get("product_name", ""),
+                            "quantity": item.get("quantity", 1),
+                            "price": item.get("price", 0),
+                            "image_url": item.get("image_url"),
+                            "selected_color": item.get("selected_color"),
+                            "selected_size": item.get("selected_size"),
+                        })
+
+            if not formatted_items:
+                if product_keywords:
+                    logger.warning(f"[Tool] request_return: No items matched keywords: {product_keywords}")
+                    return {
+                        "success": False,
+                        "error": f"주문에서 '{', '.join(product_keywords)}' 키워드와 일치하는 상품을 찾을 수 없습니다."
+                    }
+                else:
+                    return {
+                        "success": False,
+                        "error": "주문에 반품할 상품이 없습니다."
+                    }
+
+            logger.info(f"[Tool] request_return: Found {len(formatted_items)} items to return")
+
+            # 반품 금액 계산 (실제 order의 데이터 사용)
+            refund_amount = sum(item.get("price", 0) *
+                                item.get("quantity", 1) for item in formatted_items)
 
             # 클레임 데이터 생성
             claim_data = {
@@ -2416,6 +2445,12 @@ class ToolHandlers:
 
             logger.info(
                 f"[Tool] request_return: success - Claim ID: {claim_id}")
+
+            # 백그라운드에서 LLM 분석 시작 (비동기, 응답 대기 안함)
+            asyncio.create_task(
+                self.analyze_return_reason_with_llm(claim_id, reason, reason_detail)
+            )
+            logger.info(f"[Tool] request_return: LLM analysis task created for {claim_id}")
 
             # reason 한글 변환
             reason_map = {
@@ -2445,6 +2480,153 @@ class ToolHandlers:
         except Exception as e:
             logger.error(f"[Tool] request_return error: {e}", exc_info=True)
             return {"error": str(e), "success": False}
+
+    async def analyze_return_reason_with_llm(
+        self,
+        claim_id: str,
+        reason: str,
+        reason_detail: Optional[str] = None
+    ):
+        """
+        백그라운드에서 LLM으로 반품 사유를 분석하고 DB 업데이트
+        비동기로 실행되며 사용자 응답에는 영향을 주지 않음
+        """
+        try:
+            logger.info(f"[LLM Analysis] Starting analysis for claim {claim_id}")
+
+            # 한글 매핑
+            reason_kr_map = {
+                "defective": "불량/하자",
+                "wrong_product": "다른 상품 배송",
+                "not_as_described": "상품 설명과 다름",
+                "change_mind": "단순변심",
+                "other": "기타"
+            }
+
+            # reason_detail이 없으면 기본값 사용
+            if not reason_detail or len(reason_detail.strip()) < 3:
+                reason_detail = reason_kr_map.get(reason, reason)
+                logger.info(f"[LLM Analysis] Using default reason_detail: {reason_detail}")
+
+            # LLM 분석 프롬프트
+            analysis_prompt = f"""다음 반품 사유를 분석하여 JSON 형식으로 응답해주세요.
+
+**사용자가 선택한 카테고리**: {reason_kr_map.get(reason, reason)}
+**상세 사유**: {reason_detail}
+
+다음 정보를 추출하세요:
+
+1. **category**: 세분화된 카테고리 (다음 중 하나만 선택)
+   - defective_quality: 불량/품질 하자
+   - defective_damage: 파손/배송 중 손상
+   - wrong_product: 오배송 (다른 상품)
+   - wrong_option: 옵션 오배송 (색상/사이즈 등)
+   - not_as_described: 상품 설명과 다름
+   - missing_parts: 구성품 누락
+   - change_mind: 단순변심
+   - wrong_size: 사이즈 불만족
+   - wrong_color: 색상 불만족
+   - duplicate_order: 중복 주문
+   - delivery_delay: 배송 지연
+   - other: 기타
+
+2. **category_kr**: 카테고리 한글명
+
+3. **seller_fault**: 판매자 책임 여부 (true/false)
+   - 불량, 파손, 오배송, 누락 등은 true
+   - 단순변심, 사이즈 불만 등은 false
+
+4. **sentiment**: 고객 감정 (다음 중 하나)
+   - angry: 화남, 불만 강함
+   - disappointed: 실망, 불만 보통
+   - neutral: 중립적
+
+5. **priority**: 처리 우선순위 (다음 중 하나)
+   - high: 즉시 처리 필요 (심각한 불량, 화난 고객)
+   - medium: 일반 처리
+   - low: 낮은 우선순위
+
+6. **keywords**: 주요 키워드 배열 (최대 5개)
+
+7. **severity**: 문제 심각도 (다음 중 하나)
+   - high: 심각 (사용 불가, 안전 문제)
+   - medium: 보통 (불편하지만 사용 가능)
+   - low: 경미 (단순 불만)
+
+8. **suggested_action**: 권장 조치사항 (한 줄)
+
+9. **estimated_shipping_fee**: 예상 배송비 (판매자 책임이면 0, 고객 책임이면 6000)
+
+반드시 유효한 JSON 형식으로만 응답하세요. 설명이나 주석은 넣지 마세요.
+
+응답 예시:
+{{
+  "category": "defective_damage",
+  "category_kr": "파손/배송 중 손상",
+  "seller_fault": true,
+  "sentiment": "disappointed",
+  "priority": "medium",
+  "keywords": ["스크래치", "박스 찌그러짐", "배송 과정"],
+  "severity": "medium",
+  "suggested_action": "즉시 교환 또는 전액 환불 처리",
+  "estimated_shipping_fee": 0
+}}
+"""
+
+            # Bedrock LLM 호출
+            if not self.bedrock_client:
+                logger.warning(f"[LLM Analysis] Bedrock client not available for claim {claim_id}")
+                return
+
+            response = await asyncio.to_thread(
+                self.bedrock_client.client.converse,
+                modelId=self.bedrock_client.model_id,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [{"text": analysis_prompt}]
+                    }
+                ],
+                inferenceConfig={
+                    "maxTokens": 500,
+                    "temperature": 0,
+                }
+            )
+
+            # 응답 파싱
+            result_text = response['output']['message']['content'][0]['text']
+
+            # JSON 추출
+            import re
+            if "```json" in result_text:
+                result_text = result_text.split("```json")[1].split("```")[0].strip()
+            elif "```" in result_text:
+                result_text = result_text.split("```")[1].split("```")[0].strip()
+
+            json_match = re.search(r'\{[\s\S]*\}', result_text)
+            if json_match:
+                result_text = json_match.group(0)
+
+            # JSON 파싱
+            ai_analysis = json.loads(result_text)
+
+            # DB 업데이트
+            await self.db.claims.update_one(
+                {"claim_id": claim_id},
+                {
+                    "$set": {
+                        "ai_analysis": ai_analysis,
+                        "ai_analyzed_at": datetime.now(timezone.utc)
+                    }
+                }
+            )
+
+            logger.info(f"[LLM Analysis] Completed for claim {claim_id}: category={ai_analysis.get('category')}, seller_fault={ai_analysis.get('seller_fault')}, priority={ai_analysis.get('priority')}")
+
+        except json.JSONDecodeError as je:
+            logger.error(f"[LLM Analysis] JSON parsing error for claim {claim_id}: {je}")
+        except Exception as e:
+            logger.error(f"[LLM Analysis] Error analyzing claim {claim_id}: {e}", exc_info=True)
 
     async def search_reviews(
         self,

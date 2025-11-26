@@ -178,7 +178,7 @@ export function AdminPage() {
     }
 
     try {
-      const response = await fetch(`/api/seller/products/${productId}`, {
+      const response = await fetch(`${API_URL}/api/seller/products/${productId}`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -210,7 +210,7 @@ export function AdminPage() {
     setIsSaving(true);
     try {
       const response = await fetch(
-        `/api/seller/products/${editingProduct.id}`,
+        `${API_URL}/api/seller/products/${editingProduct.id}`,
         {
           method: "PATCH",
           credentials: "include",
@@ -344,7 +344,7 @@ export function AdminPage() {
       setIsLoading(true);
       try {
         const response = await fetch(
-          `/api/seller/dashboard?report_period=${reportPeriod}`,
+          `${API_URL}/api/seller/dashboard?report_period=${reportPeriod}`,
           {
             credentials: "include",
           }
@@ -388,7 +388,7 @@ export function AdminPage() {
           params.set("status", productStatusFilter);
 
         const response = await fetch(
-          `/api/seller/products?${params.toString()}`,
+          `${API_URL}/api/seller/products?${params.toString()}`,
           {
             credentials: "include",
           }
