@@ -237,8 +237,8 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
             if not product:
                 try:
                     product = await db[PRODUCTS_COL].find_one({"_id": ObjectId(product_id)})
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug(f"[Chat Stream] ObjectId 변환 실패: {product_id}, {e}")
 
             if product:
                 current_product_info = {

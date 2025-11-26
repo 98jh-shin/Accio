@@ -22,6 +22,9 @@ MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5MB
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_DIMENSION = 2000  # 최대 가로/세로 픽셀
 
+# 리뷰 카테고리 설정
+MIN_CATEGORY_CONFIDENCE = 0.6  # 토픽 필터링 최소 신뢰도
+
 router = APIRouter(tags=["reviews"])
 
 
@@ -372,11 +375,11 @@ async def get_product_reviews(
 
     # 기본 필터 조건
     base_match = {"productId": product_id, "status": "active"}
-    # 토픽 필터 조건 (선택적) - 신뢰도 0.6 이상만 필터링 (topicDistribution과 일치)
+    # 토픽 필터 조건 (선택적) - 신뢰도 기준 이상만 필터링 (topicDistribution과 일치)
     topic_match = {
         **base_match,
         "categories.topics": topic,
-        "categories.confidence": {"$gte": 0.6}
+        "categories.confidence": {"$gte": MIN_CATEGORY_CONFIDENCE}
     } if topic else base_match
 
     # 3. 활성 리뷰 개수 및 평점 분포 조회 (전체 기준, 토픽 필터 무관)
@@ -402,7 +405,7 @@ async def get_product_reviews(
     # 4. 토픽(태그) 분포 조회
     topic_pipeline = [
         {"$match": {"productId": product_id, "status": "active", "categories.topics": {"$exists": True, "$ne": []}}},
-        {"$match": {"categories.confidence": {"$gte": 0.6}}},  # 신뢰도 0.6 이상
+        {"$match": {"categories.confidence": {"$gte": MIN_CATEGORY_CONFIDENCE}}},
         {"$unwind": "$categories.topics"},
         {"$group": {"_id": "$categories.topics", "count": {"$sum": 1}}},
         {"$sort": {"count": -1}},
