@@ -118,6 +118,7 @@ export function ClaimManagementTab({
   const [expandedClaimId, setExpandedClaimId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [showFilterPopover, setShowFilterPopover] = useState(false);
+  const [showCategoryPopover, setShowCategoryPopover] = useState(false);
   const [filters, setFilters] = useState<FilterState>({
     priorities: [],
     sentiments: [],
@@ -127,6 +128,7 @@ export function ClaimManagementTab({
   const itemsPerPage = 7;
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
+  const categoryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchAllClaims();
@@ -152,6 +154,23 @@ export function ClaimManagementTab({
         document.removeEventListener("mousedown", handleClickOutside);
     }
   }, [showFilterPopover]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        categoryRef.current &&
+        !categoryRef.current.contains(event.target as Node)
+      ) {
+        setShowCategoryPopover(false);
+      }
+    };
+
+    if (showCategoryPopover) {
+      document.addEventListener("mousedown", handleClickOutside);
+      return () =>
+        document.removeEventListener("mousedown", handleClickOutside);
+    }
+  }, [showCategoryPopover]);
 
   useEffect(() => {
     if (onPendingCountChange) {
@@ -466,7 +485,7 @@ export function ClaimManagementTab({
     }
   };
 
-  const activeFilterCount =
+  const filterOnlyCount =
     filters.priorities.length +
     filters.sentiments.length +
     (filters.sellerFault !== "all" ? 1 : 0) +
@@ -474,25 +493,71 @@ export function ClaimManagementTab({
 
   return (
     <div className="space-y-6">
-      {/* 헤더 - 제목 + 검색 + 필터 */}
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold text-gray-900">클레임 관리</h2>
+      {/* 헤더 - 필터 + 카테고리 */}
+      <div className="flex items-center justify-end gap-4">
         <div className="flex items-center gap-2">
+          {/* 카테고리 버튼 */}
+          <div className="relative" ref={categoryRef}>
+            <button
+              onClick={() => setShowCategoryPopover(!showCategoryPopover)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
+                activeCategory
+                  ? "bg-brand-orange text-white hover:bg-orange-600"
+                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              }`}>
+              <span className="text-sm font-medium">카테고리</span>
+            </button>
+
+            {/* 카테고리 팝오버 */}
+            {showCategoryPopover && (
+              <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-xl border border-gray-200 z-50 p-5 space-y-3">
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">카테고리</h3>
+                <div className="space-y-2 max-h-96 overflow-y-auto">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="category"
+                      checked={activeCategory === null}
+                      onChange={() => setActiveCategory(null)}
+                      className="rounded-full"
+                    />
+                    <span className="text-sm text-gray-700">
+                      전체 ({getCategoryCount(null)})
+                    </span>
+                  </label>
+                  {CATEGORY_KEYS.map((category) => {
+                    const count = getCategoryCount(category);
+                    return (
+                      <label key={category} className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="category"
+                          checked={activeCategory === category}
+                          onChange={() => setActiveCategory(category)}
+                          className="rounded-full"
+                        />
+                        <span className="text-sm text-gray-700">
+                          {CATEGORY_LABELS[category]} {count > 0 && `(${count})`}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 필터 버튼 */}
           <div className="relative" ref={filterRef}>
             <button
               onClick={() => setShowFilterPopover(!showFilterPopover)}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
-                activeFilterCount > 0
+                filterOnlyCount > 0
                   ? "bg-brand-orange text-white hover:bg-orange-600"
                   : "bg-gray-100 text-gray-700 hover:bg-gray-200"
               }`}>
               <Settings className="h-4 w-4" />
               <span className="text-sm font-medium">필터</span>
-              {activeFilterCount > 0 && (
-                <span className="ml-1 inline-flex items-center justify-center h-5 w-5 rounded-full bg-white/20 text-xs font-semibold">
-                  {activeFilterCount}
-                </span>
-              )}
             </button>
 
             {/* 필터 팝오버 */}
@@ -632,7 +697,7 @@ export function ClaimManagementTab({
                 </div>
 
                 {/* 초기화 */}
-                {activeFilterCount > 0 && (
+                {filterOnlyCount > 0 && (
                   <button
                     onClick={() => {
                       setFilters({
@@ -651,70 +716,6 @@ export function ClaimManagementTab({
             )}
           </div>
         </div>
-      </div>
-
-      {/* 카테고리 탭 - 가로 스크롤 가능 */}
-      <div className="flex items-center gap-2 max-w-[1000px] mx-auto">
-        {showLeftArrow && (
-          <button
-            onClick={() => scroll("left")}
-            className="flex-shrink-0 bg-white/80 hover:bg-white rounded-full p-1 sm:p-1.5 shadow-md transition-all"
-            aria-label="Scroll left">
-            <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5 text-gray-600" />
-          </button>
-        )}
-        <div
-          ref={scrollContainerRef}
-          className="overflow-x-auto flex-1"
-          style={{
-            scrollbarWidth: "none",
-            msOverflowStyle: "none",
-          }}>
-          <style>{`.scrollbar-hide::-webkit-scrollbar { display: none; }`}</style>
-          <div className="flex gap-2 pb-2">
-            <button
-              onClick={() => setActiveCategory(null)}
-              className={`px-4 py-2 rounded-md font-medium transition-colors whitespace-nowrap ${
-                activeCategory === null
-                  ? "bg-brand-orange text-white"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-              }`}>
-              전체
-              <span
-                className={`ml-2 ${
-                  activeCategory === null ? "text-white" : "text-gray-600"
-                }`}>
-                ({getCategoryCount(null)})
-              </span>
-            </button>
-            {CATEGORY_KEYS.map((category) => (
-              <button
-                key={category}
-                onClick={() => setActiveCategory(category)}
-                className={`px-4 py-2 rounded-md font-medium transition-colors whitespace-nowrap ${
-                  activeCategory === category
-                    ? "bg-brand-orange text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}>
-                {CATEGORY_LABELS[category]}
-                <span
-                  className={`ml-2 ${
-                    activeCategory === category ? "text-white" : "text-gray-600"
-                  }`}>
-                  ({getCategoryCount(category)})
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-        {showRightArrow && (
-          <button
-            onClick={() => scroll("right")}
-            className="flex-shrink-0 bg-white/80 hover:bg-white rounded-full p-1 sm:p-1.5 shadow-md transition-all"
-            aria-label="Scroll right">
-            <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5 text-gray-600" />
-          </button>
-        )}
       </div>
 
       <div className="mt-6">
