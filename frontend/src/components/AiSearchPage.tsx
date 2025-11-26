@@ -217,6 +217,9 @@ export function AISearchPage({
   const animationIndexRef = useRef(0); // 애니메이션 인덱스 추적 (클로저 문제 해결)
   const skipAutoScrollRef = useRef(false);
   const isFetchingPrevRef = useRef(false);
+  const saveToSessionStorageRef = useRef<() => void>(() => {});
+  const isFirstMountRef = useRef(true); // 첫 마운트 추적
+  const isStreamingRef = useRef(false); // 스트리밍 상태 추적 (클로저 문제 해결)
 
   // 데이터 관련 상태
   const [currentSearchQuery, setCurrentSearchQuery] = useState("");
@@ -562,12 +565,36 @@ export function AISearchPage({
       // Toast 메시지 표시
       toast.info("결과를 전체 화면에서 확인합니다");
 
-      // 짧은 지연 후 전환 (사용자가 Toast 메시지를 볼 수 있도록)
-      setTimeout(() => {
+      // 스트리밍 완료를 기다린 후 navigate
+      const maxWaitTime = 10000; // 최대 10초 대기 (긴 응답 처리)
+      const startTime = Date.now();
+
+      const checkAndNavigate = () => {
+        const elapsed = Date.now() - startTime;
+
+        // 스트리밍 중이고 최대 대기 시간을 초과하지 않았으면 계속 대기
+        if (isStreamingRef.current && elapsed < maxWaitTime) {
+          console.log(
+            `[handleAction] 스트리밍 완료 대기 중... (${elapsed}ms)`
+          );
+          setTimeout(checkAndNavigate, 100);
+          return;
+        }
+
+        // 스트리밍 완료 또는 타임아웃 → navigate
+        console.log(
+          `[handleAction] navigate 실행 (스트리밍 완료: ${!isStreamingRef.current}, 경과 시간: ${elapsed}ms)`
+        );
+
+        // navigate 직전에 현재 상태를 명시적으로 sessionStorage에 저장
+        saveToSessionStorageRef.current();
+
         navigate("/aisearch");
         // onCloseWidget 호출 제거: App.tsx에서 /aisearch일 때 자동으로 닫힘
-        // 다른 페이지로 이동 시에는 위젯이 계속 열려있음
-      }, 500);
+      };
+
+      // 최소 500ms 후부터 확인 시작 (Toast 메시지를 볼 시간 확보)
+      setTimeout(checkAndNavigate, 500);
 
       // Action은 계속 처리되도록 (sessionStorage에 저장됨)
     }
@@ -836,6 +863,14 @@ export function AISearchPage({
   const handleSearchStream = async (query: string) => {
     const trimmed = query.trim();
     if ((!trimmed && uploadedImages.length === 0) || isLoading) {
+      return;
+    }
+
+    // 위젯 모드일 때는 즉시 페이지로 이동 (페이지에서 검색 실행)
+    if (variant === "widget") {
+      console.log("[Widget] 즉시 페이지로 이동:", trimmed);
+      navigate("/aisearch", { state: { query: trimmed } });
+      // App.tsx에서 자동으로 위젯 닫힘
       return;
     }
 
@@ -1377,8 +1412,8 @@ export function AISearchPage({
     }
   }, [currentUser?.id]);
 
-  // sessionStorage에 상태 저장 (위젯 ↔ 페이지 간 대화 연속성 보장)
-  useEffect(() => {
+  // sessionStorage에 상태 저장 함수 (명시적 호출용)
+  const saveToSessionStorage = useCallback(() => {
     const stateKey = `ai-chat-state-${currentUser?.id || "guest"}`;
     const stateToSave = {
       messages,
@@ -1392,12 +1427,16 @@ export function AISearchPage({
       multiSearchQueries,
       selectedMultiCategory,
       currentSearchQuery,
-      isLoading,
-      isLoadingData,
+      // isLoading, isLoadingData는 UI 상태이므로 저장하지 않음 (복원 시 항상 false로 시작)
     };
 
     try {
       sessionStorage.setItem(stateKey, JSON.stringify(stateToSave));
+      console.log("[sessionStorage] 상태 저장:", {
+        messageCount: messages.length,
+        productCount: products.length,
+        lastMessage: messages[messages.length - 1]?.content?.substring(0, 50),
+      });
     } catch (error) {
       console.error("[sessionStorage] 상태 저장 실패:", error);
     }
@@ -1413,10 +1452,32 @@ export function AISearchPage({
     multiSearchQueries,
     selectedMultiCategory,
     currentSearchQuery,
-    isLoading,
-    isLoadingData,
     currentUser?.id,
   ]);
+
+  // saveToSessionStorage 함수를 ref에 저장 (클로저 문제 해결)
+  useEffect(() => {
+    saveToSessionStorageRef.current = saveToSessionStorage;
+  }, [saveToSessionStorage]);
+
+  // isStreaming 상태를 ref에 동기화 (클로저 문제 해결)
+  useEffect(() => {
+    isStreamingRef.current = isStreaming;
+  }, [isStreaming]);
+
+  // sessionStorage에 상태 저장 (위젯 ↔ 페이지 간 대화 연속성 보장)
+  useEffect(() => {
+    // 첫 마운트 시에는 저장하지 않음 (빈 초기 상태로 덮어쓰는 것을 방지)
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+
+    // 복원 중일 때는 저장하지 않음
+    if (!isRestoringState) {
+      saveToSessionStorage();
+    }
+  }, [saveToSessionStorage, isRestoringState]);
 
   // sessionStorage에서 상태 복원 (최우선 시도, Redis보다 빠름)
   useEffect(() => {
@@ -1454,8 +1515,7 @@ export function AISearchPage({
             setMultiSearchQueries(state.multiSearchQueries || []);
             setSelectedMultiCategory(state.selectedMultiCategory || "");
             setCurrentSearchQuery(state.currentSearchQuery || "");
-            setIsLoading(state.isLoading || false);
-            setIsLoadingData(state.isLoadingData || false);
+            // isLoading, isLoadingData는 복원하지 않음 (항상 기본값 false 사용)
           });
 
           // sessionStorage 복원 성공 시 Redis 복원 스킵
