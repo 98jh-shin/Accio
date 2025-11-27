@@ -194,7 +194,7 @@ export function AISearchPage({
   const navigate = useNavigate();
   const location = useLocation();
   const incomingQuery = (location.state as { query?: string } | null)?.query;
-  const { currentUser, setSearchQuery, refreshCart } = useAppState();
+  const { currentUser, setSearchQuery, refreshCart, logout } = useAppState();
   const [searchInput, setSearchInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -220,6 +220,7 @@ export function AISearchPage({
   const saveToSessionStorageRef = useRef<() => void>(() => {});
   const isFirstMountRef = useRef(true); // 첫 마운트 추적
   const isStreamingRef = useRef(false); // 스트리밍 상태 추적 (클로저 문제 해결)
+  const refreshPromiseRef = useRef<Promise<unknown> | null>(null); // 토큰 갱신 중복 호출 방지
 
   // 데이터 관련 상태
   const [currentSearchQuery, setCurrentSearchQuery] = useState("");
@@ -951,13 +952,29 @@ export function AISearchPage({
 
       let response = await fetchStream();
 
-      // 401이면 토큰 갱신 후 재시도
+      // 401이면 토큰 갱신 후 재시도 (App.tsx 인터셉터와 동일한 패턴)
       if (response.status === 401) {
         try {
-          await axios.post(`${API_URL}/api/auth/refresh`, {}, { withCredentials: true });
+          // 중복 호출 방지: 이미 갱신 중이면 기존 Promise 재사용
+          if (!refreshPromiseRef.current) {
+            refreshPromiseRef.current = axios.post(
+              `${API_URL}/api/auth/refresh`,
+              {},
+              { withCredentials: true }
+            );
+          }
+          await refreshPromiseRef.current;
+          refreshPromiseRef.current = null;
           response = await fetchStream();
-        } catch {
-          // refresh 실패 시 원래 401 응답 유지
+        } catch (refreshErr) {
+          refreshPromiseRef.current = null;
+          // refresh 실패 시 로그아웃 처리 (App.tsx 인터셉터와 동일)
+          console.error("토큰 갱신 실패:", refreshErr);
+          logout();
+          if (window.location.pathname !== "/login") {
+            window.location.href = "/login";
+          }
+          throw refreshErr;
         }
       }
 
