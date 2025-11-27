@@ -957,6 +957,12 @@ export function AISearchPage({
         try {
           await refreshAccessToken();
           response = await fetchStream();
+
+          // 재시도 후에도 401이면 명시적으로 로그아웃 처리
+          if (response.status === 401) {
+            handleAuthFailure(logout);
+            throw new Error("인증이 만료되었습니다. 다시 로그인해주세요.");
+          }
         } catch (refreshErr) {
           handleAuthFailure(logout);
           throw refreshErr;
@@ -964,7 +970,7 @@ export function AISearchPage({
       }
 
       if (!response.ok) {
-        throw new Error("AI 응답 실패");
+        throw new Error(`AI 응답 실패 (상태: ${response.status})`);
       }
 
       const reader = response.body?.getReader();
