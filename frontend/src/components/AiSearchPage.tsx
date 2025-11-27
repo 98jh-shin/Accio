@@ -885,14 +885,6 @@ export function AISearchPage({
       return;
     }
 
-    // 위젯 모드일 때는 즉시 페이지로 이동 (페이지에서 검색 실행)
-    if (variant === "widget") {
-      console.log("[Widget] 즉시 페이지로 이동:", trimmed);
-      navigate("/aisearch", { state: { query: trimmed } });
-      // App.tsx에서 자동으로 위젯 닫힘
-      return;
-    }
-
     const userMessage: ChatMessage = {
       role: "user",
       content: trimmed || "[이미지 검색]",
@@ -993,6 +985,31 @@ export function AISearchPage({
 
               try {
                 const data = JSON.parse(dataStr);
+
+                // 툴 정보 수신 - 위젯 모드에서 페이지 이동 판단
+                if (data.tool_info) {
+                  const toolName = data.tool_info.name;
+                  console.log("[Stream] 사용할 툴:", toolName);
+
+                  // 위젯 모드이고 리뷰 툴이 아니면 페이지로 이동
+                  if (variant === "widget" && toolName !== "search_reviews") {
+                    console.log("[Widget] 상품 검색 툴 감지 → 페이지로 이동");
+
+                    // 스트림 중단
+                    try {
+                      await reader.cancel();
+                    } catch (e) {
+                      console.error("Reader cancel error:", e);
+                    }
+
+                    // 페이지 이동
+                    navigate("/aisearch", { state: { query: trimmed } });
+                    return; // 함수 종료
+                  }
+
+                  // 리뷰 툴이면 계속 진행
+                  console.log("[Widget] 리뷰 툴 감지 → 위젯에서 계속 진행");
+                }
 
                 if (data.text) {
                   // 텍스트 델타 수신 - 단순 쓰로틀링 (30ms)

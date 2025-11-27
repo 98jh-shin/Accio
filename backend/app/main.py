@@ -789,8 +789,19 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                     }
 
                 elif event_type == "tool_use":
-                    # Tool 사용 알림 - 프론트엔드로 전송하지 않음 (action 이벤트로 통합됨)
-                    pass
+                    # Tool 사용 알림 - 프론트엔드로 툴 정보 전송 (페이지 이동 판단용)
+                    tool_name = event.get("tool_name")
+                    tool_input = event.get("tool_input", {})
+
+                    yield {
+                        "event": "tool_info",
+                        "data": json.dumps({
+                            "tool_info": {
+                                "name": tool_name,
+                                "input": tool_input
+                            }
+                        }, ensure_ascii=False)
+                    }
 
                 elif event_type == "tool_result":
                     # Tool 결과 → 즉시 Action 생성 및 전송
