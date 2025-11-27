@@ -16,6 +16,7 @@ from .s3_client import s3_client
 from .utils import find_document_by_id, update_document_by_id
 from .bedrock_client import bedrock_client
 from .prompts import REVIEW_SUMMARY_PROMPT
+from .search_client import get_search_client, get_index_name
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +134,7 @@ async def get_product(db: AsyncIOMotorDatabase, product_id: str):
 
 
 async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
-    """상품의 평균 평점 및 리뷰 개수 업데이트 (aggregation 사용)"""
+    """상품의 평균 평점 및 리뷰 개수 업데이트 (MongoDB + Elasticsearch 동시 업데이트)"""
     try:
         # MongoDB aggregation을 사용해 평균 평점과 개수를 한 번에 계산
         pipeline = [
@@ -154,7 +155,7 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
             review_count = 0
             rating_value = None  # 리뷰 없으면 null
 
-        # 공통 유틸리티 함수로 업데이트 (ObjectId fallback 자동 처리)
+        # 1. MongoDB 업데이트 (공통 유틸리티 함수로 ObjectId fallback 자동 처리)
         success = await update_document_by_id(
             db,
             PRODUCTS_COL,
@@ -168,11 +169,29 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
         if success:
             if rating_value is not None:
                 logger.info(
-                    f"[Review] 상품 {product_id} 평점 업데이트: {rating_value} ({review_count}개)")
+                    f"[Review] 상품 {product_id} MongoDB 평점 업데이트: {rating_value} ({review_count}개)")
             else:
-                logger.info(f"[Review] 상품 {product_id} 평점 초기화: 리뷰 없음")
+                logger.info(f"[Review] 상품 {product_id} MongoDB 평점 초기화: 리뷰 없음")
         else:
-            logger.warning(f"[Review] 상품 {product_id} 업데이트 실패 (상품 없음?)")
+            logger.warning(f"[Review] 상품 {product_id} MongoDB 업데이트 실패 (상품 없음?)")
+
+        # 2. Elasticsearch 부분 업데이트 (reviewCount, rating만 갱신)
+        try:
+            es = get_search_client()
+            await es.update(
+                index=get_index_name(),
+                id=product_id,
+                body={
+                    "doc": {
+                        "reviewCount": review_count,
+                        "rating": rating_value if rating_value is not None else 0
+                    }
+                }
+            )
+            logger.info(f"[Review] 상품 {product_id} Elasticsearch 평점 업데이트 완료")
+        except Exception as es_error:
+            # Elasticsearch 업데이트 실패해도 MongoDB는 이미 성공했으므로 경고만 출력
+            logger.error(f"[Review] 상품 {product_id} Elasticsearch 업데이트 실패: {es_error}")
 
     except Exception as e:
         logger.error(f"[Review] 평점 업데이트 실패: {e}", exc_info=True)

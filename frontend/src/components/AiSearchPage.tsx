@@ -447,7 +447,13 @@ export function AISearchPage({
         }
 
         const data = await response.json();
-        setProducts(data.items || []); // data.products 대신 data.items를 사용하도록 수정
+
+        // reviewCount 기준 내림차순 정렬 (이중 보장)
+        const sortedItems = (data.items || []).sort(
+          (a, b) => (b.reviewCount || 0) - (a.reviewCount || 0)
+        );
+
+        setProducts(sortedItems);
       } catch (error) {
         console.error("상품 검색 오류:", error);
         setDataError("상품을 불러오는데 실패했습니다.");
@@ -629,7 +635,13 @@ export function AISearchPage({
                 "Using products from Tool result:",
                 action.params.products.length
               );
-              setProducts(action.params.products);
+
+              // reviewCount 기준 내림차순 정렬 (리뷰 많은 순)
+              const sortedProducts = [...action.params.products].sort(
+                (a, b) => (b.reviewCount || 0) - (a.reviewCount || 0)
+              );
+
+              setProducts(sortedProducts);
               setIsLoadingData(false);
             } else {
               // 데이터가 없으면 API 호출
