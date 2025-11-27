@@ -137,11 +137,9 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
         result = await db[REVIEWS_COL].aggregate(pipeline).to_list(length=1)
 
         if result and result[0].get("count", 0) > 0:
-            avg_rating = result[0].get("avgRating", 0)
             review_count = result[0].get("count", 0)
-            rating_value = round(avg_rating, 1)
+            rating_value = round(result[0].get("avgRating", 0), 1)
         else:
-            avg_rating = 0
             review_count = 0
             rating_value = None  # 리뷰 없으면 null
 
@@ -157,8 +155,11 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
         )
 
         if success:
-            logger.info(
-                f"[Review] 상품 {product_id} 평점 업데이트: {avg_rating:.1f} ({review_count}개)")
+            if rating_value is not None:
+                logger.info(
+                    f"[Review] 상품 {product_id} 평점 업데이트: {rating_value} ({review_count}개)")
+            else:
+                logger.info(f"[Review] 상품 {product_id} 평점 초기화: 리뷰 없음")
         else:
             logger.warning(f"[Review] 상품 {product_id} 업데이트 실패 (상품 없음?)")
 
