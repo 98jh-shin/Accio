@@ -1,5 +1,5 @@
 # backend/app/main.py
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from sse_starlette.sse import EventSourceResponse
@@ -168,10 +168,12 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
                 user_id = payload["sub"]
                 logger.info(f"[Chat Stream] Authenticated user: {user_id}")
         except Exception as e:
-            logger.warning(f"[Chat Stream] Token validation failed: {e}")
-
-    if not user_id:
-        logger.warning("[Chat Stream] No authenticated user (guest mode)")
+            # 토큰이 있지만 만료/유효하지 않음 → 401 반환 (프론트엔드에서 토큰 갱신 후 재시도)
+            logger.warning(f"[Chat Stream] Token expired or invalid: {e}")
+            raise HTTPException(status_code=401, detail="Token expired")
+    else:
+        # 토큰 없음 → 게스트 모드
+        logger.info("[Chat Stream] No token, guest mode")
 
     logger.info(f"[Chat Stream] User: {user_id or 'guest'}, Conv: {conv_id[:8]}, Message: {user_message[:50]}")
 
@@ -918,10 +920,12 @@ async def chat(http_request: Request, chat_request: ChatRequest):
                 user_id = payload["sub"]
                 logger.info(f"[Chat] Authenticated user: {user_id}")
         except Exception as e:
-            logger.warning(f"[Chat] Token validation failed: {e}")
-
-    if not user_id:
-        logger.warning("[Chat] No authenticated user (guest mode)")
+            # 토큰이 있지만 만료/유효하지 않음 → 401 반환 (프론트엔드에서 토큰 갱신 후 재시도)
+            logger.warning(f"[Chat] Token expired or invalid: {e}")
+            raise HTTPException(status_code=401, detail="Token expired")
+    else:
+        # 토큰 없음 → 게스트 모드
+        logger.info("[Chat] No token, guest mode")
 
     logger.info(f"[Chat] User: {user_id or 'guest'}, Conv: {conv_id[:8]}, Message: {user_message[:50]}")
 
