@@ -195,7 +195,7 @@ export function AISearchPage({
   const navigate = useNavigate();
   const location = useLocation();
   const incomingQuery = (location.state as { query?: string } | null)?.query;
-  const { currentUser, setSearchQuery, refreshCart, logout } = useAppState();
+  const { currentUser, authLoading, setSearchQuery, refreshCart, logout } = useAppState();
   const [searchInput, setSearchInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -1420,19 +1420,28 @@ export function AISearchPage({
 
   // currentUser가 변경될 때 (로그인/로그아웃) state 초기화
   const prevUserIdRef = useRef<string | null | undefined>(undefined);
+  const authInitializedRef = useRef<boolean>(false);
   useEffect(() => {
-    const prevUserId = prevUserIdRef.current;
-    const currentUserId = currentUser?.id ?? null;
-
-    // 첫 마운트는 스킵
-    if (prevUserId === undefined) {
-      prevUserIdRef.current = currentUserId;
+    // 인증 로딩 중이면 대기 (인증 상태 확정 후에만 처리)
+    if (authLoading) {
       return;
     }
 
-    // user_id가 변경된 경우 (로그인/로그아웃/계정 변경)
+    const currentUserId = currentUser?.id ?? null;
+
+    // 인증 체크 완료 후 첫 실행: 초기값 설정만 하고 리턴
+    if (!authInitializedRef.current) {
+      authInitializedRef.current = true;
+      prevUserIdRef.current = currentUserId;
+      console.log("[AI Search] Auth initialized, user:", currentUserId ? "logged in" : "guest");
+      return;
+    }
+
+    const prevUserId = prevUserIdRef.current;
+
+    // user_id가 변경된 경우 (로그아웃/계정 변경)
     if (prevUserId !== currentUserId) {
-      console.log("[AI Search] User changed, resetting state");
+      console.log("[AI Search] User changed, resetting state:", prevUserId, "→", currentUserId);
       // 대화 관련 state 초기화
       setMessages([]);
       setProducts([]);
@@ -1454,7 +1463,7 @@ export function AISearchPage({
 
       prevUserIdRef.current = currentUserId;
     }
-  }, [currentUser?.id]);
+  }, [authLoading, currentUser?.id]);
 
   // sessionStorage에 상태 저장 함수 (명시적 호출용)
   const saveToSessionStorage = useCallback(() => {
@@ -1525,6 +1534,11 @@ export function AISearchPage({
 
   // sessionStorage에서 상태 복원 (최우선 시도, Redis보다 빠름)
   useEffect(() => {
+    // 인증 로딩 중이면 대기 (올바른 user id로 복원하기 위해)
+    if (authLoading) {
+      return;
+    }
+
     const stateKey = `ai-chat-state-${currentUser?.id || "guest"}`;
 
     try {
@@ -1569,12 +1583,12 @@ export function AISearchPage({
     } catch (error) {
       console.error("[sessionStorage] 상태 복원 실패:", error);
     }
-  }, [currentUser?.id, incomingQuery, messages.length]);
+  }, [authLoading, currentUser?.id, incomingQuery, messages.length]);
 
   // 상태 복원 (새로고침/뒤로가기 재진입 시 자동, 새 검색 진입 시 스킵)
   useEffect(() => {
-    // currentUser가 로드되지 않았으면 대기 (로그인 체크 완료 후 실행)
-    if (currentUser === undefined) {
+    // 인증 로딩 중이면 대기 (인증 상태 확정 후에만 처리)
+    if (authLoading) {
       return;
     }
 
@@ -1596,7 +1610,7 @@ export function AISearchPage({
     // 새로고침/뒤로가기 등 state가 없을 때만 자동 복원
     // currentUser가 null이면 guest, 객체면 로그인 사용자
     restoreLatest(true);
-  }, [incomingQuery, currentUser, messages.length, restoreLatest]);
+  }, [authLoading, incomingQuery, currentUser, messages.length, restoreLatest]);
 
   // 채팅 영역 상단 스크롤 시 이전 대화 자동 로드
   useEffect(() => {

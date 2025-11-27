@@ -15,6 +15,7 @@ import { toast } from "sonner";
 
 interface AppStateValue {
   currentUser: User | null;
+  authLoading: boolean;  // 인증 상태 로딩 중 여부
   setCurrentUser: (user: User | null) => void;
   login: (user: User) => void;
   logout: () => void;
@@ -184,6 +185,7 @@ const mapServerCart = (
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);  // 인증 체크 완료 전까지 true
   const [cart, setCart] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<Product[]>([]);
   const [wishlistMap, setWishlistMap] = useState<Record<string, boolean>>({});  // ✅ 추가
@@ -220,6 +222,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       } catch {
         // 로그인 안 되어 있으면 그냥 무시
         console.log("Not logged in");
+      } finally {
+        // 인증 체크 완료 (성공/실패 상관없이)
+        setAuthLoading(false);
       }
     }
 
@@ -624,6 +629,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppStateValue>(
     () => ({
       currentUser,
+      authLoading,
       setCurrentUser,
       login,
       logout,
@@ -645,6 +651,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }),
     [
       currentUser,
+      authLoading,
       login,
       logout,
       cart,
