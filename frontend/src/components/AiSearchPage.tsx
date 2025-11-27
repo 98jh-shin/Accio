@@ -234,6 +234,7 @@ export function AISearchPage({
   const isRestoringLatestRef = useRef(false);
   const [conversationList, setConversationList] = useState<string[]>([]);
   const [prevConversationIndex, setPrevConversationIndex] = useState(1); // 0은 최신(현재)이라 1부터 이전 대화
+  const [sortBy, setSortBy] = useState("popular"); // 정렬 기준 (리뷰 많은순)
 
   // 다중 검색 관련 상태
   const [multiSearchResults, setMultiSearchResults] = useState<
@@ -419,37 +420,44 @@ export function AISearchPage({
   };
 
   // 상품 검색 API 호출
-  const fetchProducts = async (query: string) => {
-    if (!query.trim()) return;
+  const fetchProducts = useCallback(
+    async (query: string) => {
+      if (!query.trim()) return;
 
-    setIsLoadingData(true);
-    setDataError(null);
+      setIsLoadingData(true);
+      setDataError(null);
 
-    try {
-      const params = new URLSearchParams({
-        q: query,
-        page: "1",
-        limit: "20",
-      });
+      try {
+        const params = new URLSearchParams({
+          q: query,
+          page: "1",
+          limit: "20",
+          sort: sortBy, // 정렬 기준 추가
+        });
 
-      const response = await fetch(`${API_URL}/api/products/search?${params}`, {
-        credentials: "include",
-      });
+        const response = await fetch(
+          `${API_URL}/api/products/search?${params}`,
+          {
+            credentials: "include",
+          }
+        );
 
-      if (!response.ok) {
-        throw new Error("상품 검색에 실패했습니다.");
+        if (!response.ok) {
+          throw new Error("상품 검색에 실패했습니다.");
+        }
+
+        const data = await response.json();
+        setProducts(data.items || []); // data.products 대신 data.items를 사용하도록 수정
+      } catch (error) {
+        console.error("상품 검색 오류:", error);
+        setDataError("상품을 불러오는데 실패했습니다.");
+        setProducts([]);
+      } finally {
+        setIsLoadingData(false);
       }
-
-      const data = await response.json();
-      setProducts(data.items || []); // data.products 대신 data.items를 사용하도록 수정
-    } catch (error) {
-      console.error("상품 검색 오류:", error);
-      setDataError("상품을 불러오는데 실패했습니다.");
-      setProducts([]);
-    } finally {
-      setIsLoadingData(false);
-    }
-  };
+    },
+    [sortBy]
+  );
 
   // 주문 내역 API 호출
   const fetchOrders = async () => {
@@ -574,9 +582,7 @@ export function AISearchPage({
 
         // 스트리밍 중이고 최대 대기 시간을 초과하지 않았으면 계속 대기
         if (isStreamingRef.current && elapsed < maxWaitTime) {
-          console.log(
-            `[handleAction] 스트리밍 완료 대기 중... (${elapsed}ms)`
-          );
+          console.log(`[handleAction] 스트리밍 완료 대기 중... (${elapsed}ms)`);
           setTimeout(checkAndNavigate, 100);
           return;
         }
@@ -686,6 +692,7 @@ export function AISearchPage({
                   q: q,
                   page: "1",
                   limit: "20",
+                  sort: sortBy,
                 });
                 const response = await fetch(
                   `${API_URL}/api/products/search?${params}`,
@@ -1640,23 +1647,31 @@ export function AISearchPage({
   }, [isLoading]);
 
   // contentType 변경 시 데이터 로드 (상태 복원 중이 아닐 때만)
+  // sortBy 변경 시 products 초기화 및 재검색
+  useEffect(() => {
+    if (contentType === "products" && currentSearchQuery && !isRestoringState) {
+      setProducts([]);
+      fetchProducts(currentSearchQuery);
+    }
+  }, [
+    sortBy,
+    contentType,
+    currentSearchQuery,
+    isRestoringState,
+    fetchProducts,
+  ]);
+
   useEffect(() => {
     if (isRestoringState) return; // 복원 중이면 API 호출 안 함
 
-    if (contentType === "products") {
-      // 이미 복원된 상품이 있으면 재호출 생략
-      if (products.length > 0) return;
-      if (currentSearchQuery) {
-        fetchProducts(currentSearchQuery);
-      }
-    } else if (contentType === "orders") {
+    if (contentType === "orders") {
       fetchOrders();
     } else if (contentType === "cart") {
       fetchCart();
     } else if (contentType === "wishlist") {
       fetchWishlist();
     }
-  }, [contentType, currentSearchQuery, isRestoringState, products.length]);
+  }, [contentType, isRestoringState]);
 
   // Header에서 전달된 검색어 자동 실행
   useEffect(() => {
@@ -1694,7 +1709,8 @@ export function AISearchPage({
         isWidget
           ? "h-full w-full rounded-[32px] shadow-[0_6px_10px_rgba(0,0,0,0.3)]"
           : "h-screen"
-      }`}>
+      }`}
+    >
       {!isWidget && (
         <>
           {/* Header (fixed position) */}
@@ -1708,13 +1724,15 @@ export function AISearchPage({
           isWidget
             ? "rounded-[32px] border border-white/10"
             : "mt-[145px] transition-all duration-300"
-        }`}>
+        }`}
+      >
         {/* 좌측 결과 영역 */}
         <div
           ref={resultsContainerRef}
           className={`flex-1 overflow-y-auto custom-scrollbar custom-scrollbar bg-gradient-to-b from-gray-200 via-gray-100 to-gray-50 ${
             isWidget ? "hidden" : ""
-          }`}>
+          }`}
+        >
           {contentType === "idle" && (
             <div className="flex h-full flex-col items-center justify-center px-6 py-12 md:px-8">
               {isLoading ? (
@@ -1726,7 +1744,8 @@ export function AISearchPage({
                       height: "300px",
                       marginBottom: "24px",
                       animation: "slideInRight 4.5s ease-in-out forwards",
-                    }}>
+                    }}
+                  >
                     <Lottie
                       animationData={
                         animationStep === 0
@@ -1795,7 +1814,8 @@ export function AISearchPage({
                             <button
                               type="button"
                               onClick={goToPrevRecommendation}
-                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200">
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200"
+                            >
                               <ChevronLeft className="h-4 w-4" />
                             </button>
                             <div className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 shadow-sm">
@@ -1805,7 +1825,8 @@ export function AISearchPage({
                             <button
                               type="button"
                               onClick={goToNextRecommendation}
-                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200">
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200"
+                            >
                               <ChevronRight className="h-4 w-4" />
                             </button>
                           </div>
@@ -1814,9 +1835,8 @@ export function AISearchPage({
                         <div
                           className="relative"
                           onMouseEnter={() => setIsRecommendationHovered(true)}
-                          onMouseLeave={() =>
-                            setIsRecommendationHovered(false)
-                          }>
+                          onMouseLeave={() => setIsRecommendationHovered(false)}
+                        >
                           <div className="overflow-hidden">
                             <div
                               className="flex transition-transform duration-500 ease-[cubic-bezier(0.33,1,0.68,1)]"
@@ -1824,11 +1844,13 @@ export function AISearchPage({
                                 transform: `translateX(-${
                                   activeRecommendationIndex * 100
                                 }%)`,
-                              }}>
+                              }}
+                            >
                               {recommendationSlides.map((slide, slideIndex) => (
                                 <div
                                   key={`slide-${slideIndex}`}
-                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3 grid-rows-2">
+                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3 grid-rows-2"
+                                >
                                   {slide.map((product) => {
                                     return (
                                       <button
@@ -1837,12 +1859,14 @@ export function AISearchPage({
                                         onClick={() =>
                                           handleProductClick(product.id)
                                         }
-                                        className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-gray-200 bg-gray-50 p-4 text-left text-gray-900 transition duration-300 hover:border-gray-300 hover:bg-gray-100">
+                                        className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-gray-200 bg-gray-50 p-4 text-left text-gray-900 transition duration-300 hover:border-gray-300 hover:bg-gray-100"
+                                      >
                                         <div className="flex w-full items-center gap-4">
                                           <div
                                             className={
                                               RECOMMENDATION_IMAGE_CLASS
-                                            }>
+                                            }
+                                          >
                                             <ImageWithFallback
                                               src={getProductImage(product)}
                                               alt={product.name}
@@ -1971,7 +1995,8 @@ export function AISearchPage({
                         ([orderId, orderProducts]) => (
                           <Card
                             key={orderId}
-                            className="space-y-0 border border-gray-200 p-5">
+                            className="space-y-0 border border-gray-200 p-5"
+                          >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <p className="text-xs text-gray-500">
@@ -1997,12 +2022,14 @@ export function AISearchPage({
                               {orderProducts.map((product) => (
                                 <div
                                   key={product.id}
-                                  className="flex gap-4 border border-gray-200 p-3 rounded hover:bg-gray-50 transition-colors">
+                                  className="flex gap-4 border border-gray-200 p-3 rounded hover:bg-gray-50 transition-colors"
+                                >
                                   <div
                                     className="h-20 w-20 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 cursor-pointer"
                                     onClick={() =>
                                       handleProductClick(product as any)
-                                    }>
+                                    }
+                                  >
                                     <ImageWithFallback
                                       src={product.image || ""}
                                       alt={product.name}
@@ -2015,7 +2042,8 @@ export function AISearchPage({
                                         className="text-sm font-medium text-gray-900 hover:underline cursor-pointer"
                                         onClick={() =>
                                           handleProductClick(product as any)
-                                        }>
+                                        }
+                                      >
                                         {product.name}
                                       </p>
                                     </div>
@@ -2087,7 +2115,8 @@ export function AISearchPage({
                   {!currentUser && (
                     <Button
                       className="mt-4 bg-gray-900 text-white hover:bg-black"
-                      onClick={() => navigate("/login")}>
+                      onClick={() => navigate("/login")}
+                    >
                       로그인하기
                     </Button>
                   )}
@@ -2102,7 +2131,8 @@ export function AISearchPage({
                   {orders.map((order) => (
                     <Card
                       key={order.order_id}
-                      className="space-y-4 border-gray-200 p-5">
+                      className="space-y-4 border-gray-200 p-5"
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-xs text-gray-500">주문번호</p>
@@ -2133,12 +2163,14 @@ export function AISearchPage({
                           order.items.map((item, idx) => (
                             <div
                               key={`${order.order_id}-${item.product_id}-${idx}`}
-                              className="flex gap-4 border border-gray-100 p-4 hover:bg-gray-50 transition-colors">
+                              className="flex gap-4 border border-gray-100 p-4 hover:bg-gray-50 transition-colors"
+                            >
                               <div
                                 className="h-20 w-20 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 cursor-pointer"
                                 onClick={() =>
                                   navigate(`/product/${item.product_id}`)
-                                }>
+                                }
+                              >
                                 <ImageWithFallback
                                   src={item.image_url || ""}
                                   alt={item.product_name}
@@ -2151,7 +2183,8 @@ export function AISearchPage({
                                     className="text-sm font-medium text-gray-900 hover:underline cursor-pointer"
                                     onClick={() =>
                                       navigate(`/product/${item.product_id}`)
-                                    }>
+                                    }
+                                  >
                                     {item.product_name}
                                   </p>
                                   <p className="text-xs text-gray-500 mt-1">
@@ -2215,7 +2248,8 @@ export function AISearchPage({
                                 "배송 조회 기능은 마이페이지에서 이용 가능합니다."
                               );
                             }}
-                            className="flex items-center gap-1">
+                            className="flex items-center gap-1"
+                          >
                             <Truck className="h-3 w-3" />
                             배송 현황
                           </Button>
@@ -2226,13 +2260,15 @@ export function AISearchPage({
                               alert(
                                 "반품 신청 기능은 마이페이지에서 이용 가능합니다."
                               );
-                            }}>
+                            }}
+                          >
                             반품 신청
                           </Button>
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => navigate("/customer-service")}>
+                            onClick={() => navigate("/customer-service")}
+                          >
                             문의하기
                           </Button>
                           <Button
@@ -2243,7 +2279,8 @@ export function AISearchPage({
                               alert(
                                 "주문 취소 기능은 마이페이지에서 이용 가능합니다."
                               );
-                            }}>
+                            }}
+                          >
                             주문 취소
                           </Button>
                         </div>
@@ -2311,7 +2348,8 @@ export function AISearchPage({
                             <button
                               type="button"
                               onClick={goToPrevMultiRecommendation}
-                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200">
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200"
+                            >
                               <ChevronLeft className="h-4 w-4" />
                             </button>
                             <div className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700 shadow-sm">
@@ -2321,7 +2359,8 @@ export function AISearchPage({
                             <button
                               type="button"
                               onClick={goToNextMultiRecommendation}
-                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200">
+                              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-gray-100 text-gray-700 shadow-sm hover:bg-gray-200"
+                            >
                               <ChevronRight className="h-4 w-4" />
                             </button>
                           </div>
@@ -2341,12 +2380,14 @@ export function AISearchPage({
                               transform: `translateX(-${
                                 activeMultiRecommendationIndex * 100
                               }%)`,
-                            }}>
+                            }}
+                          >
                             {multiRecommendationSlides.map(
                               (slide, slideIndex) => (
                                 <div
                                   key={`multi-slide-${slideIndex}`}
-                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3 grid-rows-2">
+                                  className="grid min-w-full grid-cols-1 gap-4 md:grid-cols-3 grid-rows-2"
+                                >
                                   {slide.map(({ query, product }) => (
                                     <button
                                       key={`${query}-${product.id}`}
@@ -2354,12 +2395,12 @@ export function AISearchPage({
                                       onClick={() =>
                                         handleProductClick(product.id)
                                       }
-                                      className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-gray-200 bg-gray-50 p-4 text-left text-gray-900 transition duration-300 hover:border-gray-300 hover:bg-gray-100">
+                                      className="group relative flex flex-col items-start overflow-hidden rounded-sm border border-gray-200 bg-gray-50 p-4 text-left text-gray-900 transition duration-300 hover:border-gray-300 hover:bg-gray-100"
+                                    >
                                       <div className="flex w-full items-center gap-4">
                                         <div
-                                          className={
-                                            RECOMMENDATION_IMAGE_CLASS
-                                          }>
+                                          className={RECOMMENDATION_IMAGE_CLASS}
+                                        >
                                           <ImageWithFallback
                                             src={getProductImage(product)}
                                             alt={product.name}
@@ -2430,7 +2471,8 @@ export function AISearchPage({
                               selectedMultiCategory === query
                                 ? "bg-brand-orange text-white shadow-md"
                                 : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                            }`}>
+                            }`}
+                          >
                             {query} ({count})
                           </button>
                         );
@@ -2495,7 +2537,8 @@ export function AISearchPage({
             isWidget
               ? "w-full border border-white/15"
               : "w-[400px] shadow-[-8px_0_20px_rgba(0,0,0,0.08)]"
-          }`}>
+          }`}
+        >
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(220,220,225,0.15),transparent_55%),radial-gradient(circle_at_80%_90%,rgba(220,220,225,0.1),transparent_65%)]" />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {isWidget && (
@@ -2513,7 +2556,8 @@ export function AISearchPage({
                     type="button"
                     onClick={onCloseWidget}
                     className="rounded-full p-2 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                    aria-label="AI 채팅 닫기">
+                    aria-label="AI 채팅 닫기"
+                  >
                     <X className="h-4 w-4" />
                   </button>
                 )}
@@ -2522,7 +2566,8 @@ export function AISearchPage({
             {/* 채팅 메시지 영역 */}
             <div
               className={`relative mx-4 my-1 flex-1 min-h-0 overflow-y-auto rounded-[28px] border border-gray-200/30 bg-gray-100/30 px-4 py-4 backdrop-blur-sm custom-scrollbar scrollbar-hide`}
-              ref={chatContainerRef}>
+              ref={chatContainerRef}
+            >
               <div className="space-y-4">
                 {messages.map((msg, idx) => (
                   <ChatMessageComponent
@@ -2543,7 +2588,8 @@ export function AISearchPage({
                   {uploadedImages.map((img, index) => (
                     <div
                       key={index}
-                      className="relative h-16 w-16 overflow-hidden rounded-lg border border-white/30 bg-white/10">
+                      className="relative h-16 w-16 overflow-hidden rounded-lg border border-white/30 bg-white/10"
+                    >
                       <img
                         src={img.preview}
                         alt={`Upload ${index + 1}`}
@@ -2551,7 +2597,8 @@ export function AISearchPage({
                       />
                       <button
                         onClick={() => handleImageRemove(index)}
-                        className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600">
+                        className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600"
+                      >
                         <X className="h-3 w-3" />
                       </button>
                     </div>
@@ -2566,7 +2613,8 @@ export function AISearchPage({
                     handleSearchStream(searchInput.trim()); // 스트리밍 버전 사용
                   }
                 }}
-                className="flex flex-col gap-2">
+                className="flex flex-col gap-2"
+              >
                 <div className="flex gap-2">
                   <label className="cursor-pointer">
                     <input
@@ -2585,7 +2633,8 @@ export function AISearchPage({
                       variant="outline"
                       className="h-8 w-8 p-0 bg-[#f2ad8d]"
                       disabled={isLoading || isProcessingImages}
-                      asChild>
+                      asChild
+                    >
                       <span>
                         <ImagePlus className="h-4 w-4" />
                       </span>
@@ -2611,7 +2660,8 @@ export function AISearchPage({
                     (!searchInput.trim() && uploadedImages.length === 0) ||
                     isLoading
                   }
-                  className="h-8 w-full bg-brand-orange text-gray-900">
+                  className="h-8 w-full bg-brand-orange text-gray-900"
+                >
                   <Send className="mr-2 h-4 w-4" />
                   전송
                 </Button>

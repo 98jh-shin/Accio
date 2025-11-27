@@ -501,7 +501,7 @@ async def search_products(
     brands: str | None = Query(None, description="Comma separated brand list"),
     minPrice: int = Query(0, ge=0, alias="minPrice"),
     maxPrice: int = Query(1_000_000_000, ge=0, alias="maxPrice"),
-    sort: str = Query("relevance"), # 정렬 방식 선택
+    sort: str = Query("popular"), # 정렬 방식 선택
     page: int = Query(1, ge=1), # 페이지네이션
     limit: int = Query(20, ge=1, le=60), # 페이지네이션
     es: Elasticsearch = Depends(get_search_client),

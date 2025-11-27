@@ -29,8 +29,8 @@ export function ProductListPage() {
   const { selectedCategory, setSelectedCategory, searchQuery, setSearchQuery } =
     useAppState();
 
-  // 기본 정렬은 관련 높은순으로 설정.
-  const [sortBy, setSortBy] = useState("relevance");
+  // 기본 정렬은 리뷰 많은순으로 설정.
+  const [sortBy, setSortBy] = useState("popular");
   // 가격 필터 범위를 전역 상태로 보관.
   const [priceRange, setPriceRange] = useState<[number, number]>([
     0, 2_000_000_000,
@@ -277,25 +277,10 @@ export function ProductListPage() {
 
   const sortedProducts = useMemo(() => {
     if (status !== "idle") return [];
-    const next = [...products];
-    switch (sortBy) {
-      case "relevance":
-        // 백엔드에서 이미 정렬된 결과를 그대로 사용
-        return next;
-      case "latest":
-        return next.sort((a, b) =>
-          (b.createdAt ?? "").localeCompare(a.createdAt ?? "")
-        );
-      case "price-low":
-        return next.sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
-      case "price-high":
-        return next.sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
-      case "rating":
-        return next.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
-      default:
-        return next.sort((a, b) => (b.reviewCount ?? 0) - (a.reviewCount ?? 0));
-    }
-  }, [products, sortBy, status]);
+    // 백엔드에서 이미 정렬된 결과를 그대로 사용
+    // 프론트엔드에서 재정렬하면 무한 스크롤로 누적된 여러 페이지의 순서가 뒤섞임
+    return products;
+  }, [products, status]);
 
   // 브랜드 체크박스를 토글할 때 배열을 업데이트.
   const toggleBrand = (brand: string) => {
@@ -376,7 +361,7 @@ export function ProductListPage() {
                 <SelectValue placeholder="정렬" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="popular" disabled>
+                <SelectItem value="popular">
                   리뷰 많은순
                 </SelectItem>
                 <SelectItem value="latest" disabled>

@@ -707,6 +707,7 @@ class ToolHandlers:
         max_price: Optional[float] = None,
         limit: int = 40,
         exclude_keywords: Optional[List[str]] = None,
+        sort: str = "popular",
     ) -> Dict[str, Any]:
         """상품 검색 Tool (일반 검색과 동일한 로직)"""
         try:
@@ -872,6 +873,19 @@ class ToolHandlers:
                 bool_query["must_not"] = must_not_queries
                 logger.info(f"[Tool] search_products: Excluding {len(exclude_keywords)} keywords")
 
+            # 정렬 옵션 매핑 (product_router.py의 ES_SORT_MAP과 동일)
+            ES_SORT_MAP = {
+                "relevance": [{"_score": "desc"}, {"rank": "asc"}],
+                "price-low": [{"numericPrice": "asc"}, {"_score": "desc"}, {"rank": "asc"}],
+                "price-high": [{"numericPrice": "desc"}, {"_score": "desc"}, {"rank": "asc"}],
+                "rating": [{"rating": "desc"}, {"reviewCount": "desc"}, {"_score": "desc"}, {"rank": "asc"}],
+                "latest": [{"updated_at": "desc"}, {"created_at": "desc"}, {"_score": "desc"}, {"rank": "asc"}],
+                "popular": [{"reviewCount": "desc"}, {"_score": "desc"}, {"rank": "asc"}],
+            }
+            
+            # 정렬 옵션 가져오기 (기본값: relevance)
+            es_sort = ES_SORT_MAP.get(sort, ES_SORT_MAP["relevance"])
+
             # function_score로 인기도 반영
             query_body = {
                 "query": {
@@ -903,7 +917,7 @@ class ToolHandlers:
                     }
                 },
                 "size": min(limit, 50),
-                "sort": [{"_score": "desc"}, {"rank": "asc"}]
+                "sort": es_sort
             }
 
             # Elasticsearch 실행
@@ -1100,9 +1114,9 @@ class ToolHandlers:
             results = {}
             recommended_products = []  # 각 카테고리의 LLM 1등 상품
 
-            # 1단계: 병렬 검색 실행 (100개씩, 카테고리 필터 적용)
+            # 1단계: 병렬 검색 실행 (100개씩, 카테고리 필터 적용, 리뷰순 정렬)
             search_tasks = [
-                self.search_products(query=query, category=category, limit=100)
+                self.search_products(query=query, category=category, limit=100, sort="popular")
                 for query in queries[:10]
             ]
             search_results = await asyncio.gather(*search_tasks)
