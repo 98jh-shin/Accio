@@ -127,7 +127,7 @@ async def get_public_product_detail(
         "tags": product.get("tags", []),
         "colors": product.get("colors", []),
         "rating": product.get("rating", 0),
-        "reviewcounts": product.get("reviewcounts", 0),
+        "reviewCount": product.get("reviewCount", 0),
         "search_keyword": product.get("search_keyword", ""),
     }
 

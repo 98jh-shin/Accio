@@ -136,12 +136,14 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
 
         result = await db[REVIEWS_COL].aggregate(pipeline).to_list(length=1)
 
-        if result:
+        if result and result[0].get("count", 0) > 0:
             avg_rating = result[0].get("avgRating", 0)
             review_count = result[0].get("count", 0)
+            rating_value = round(avg_rating, 1)
         else:
             avg_rating = 0
             review_count = 0
+            rating_value = None  # 리뷰 없으면 null
 
         # 공통 유틸리티 함수로 업데이트 (ObjectId fallback 자동 처리)
         success = await update_document_by_id(
@@ -149,7 +151,7 @@ async def update_product_rating(db: AsyncIOMotorDatabase, product_id: str):
             PRODUCTS_COL,
             product_id,
             {"$set": {
-                "rating": round(avg_rating, 1),
+                "rating": rating_value,
                 "reviewCount": review_count
             }}
         )
