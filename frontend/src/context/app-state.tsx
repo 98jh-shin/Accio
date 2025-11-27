@@ -11,6 +11,7 @@ import {
 import type { CartItem, Product, User } from "../types";
 import axios from "axios";
 import { toast } from "sonner";
+import { refreshAccessToken } from "../utils/auth";
 
 
 interface AppStateValue {
@@ -195,13 +196,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   // 앱 시작 시 로그인 상태 복구
   useEffect(() => {
     async function checkAuth() {
-      try {
-        const response = await axios.get(withBase("/api/auth/me"), {
-          withCredentials: true,
-          skipAuthRefresh: true,  // 게스트 401 시 리다이렉트 방지
-        });
-
-        const user = response.data;
+      const setUserFromResponse = (user: {
+        _id: string;
+        email: string;
+        name?: string;
+        phone?: string;
+        address?: string;
+        points?: number;
+        recentlyViewed?: unknown[];
+        isSeller?: boolean;
+        sellerInfo?: User["sellerInfo"];
+      }) => {
         setCurrentUser({
           id: user._id,
           email: user.email,
@@ -215,14 +220,33 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           isSeller: user.isSeller || false,
           sellerInfo: user.sellerInfo || undefined,
         });
-
-        // 로그인 후 최근 본 상품 데이터는 백엔드에서 Redis 사전 로드됨
-        // (auth_router.py의 login 엔드포인트에서 처리)
-        // 프론트엔드는 필요할 때만 API 호출하면 Redis 캐시에서 빠르게 조회됨
         console.log("[App State] 🔄 로그인 완료 - 최근 본 상품은 백엔드 Redis에서 관리됨");
-      } catch {
-        // 로그인 안 되어 있으면 그냥 무시
-        console.log("Not logged in");
+      };
+
+      try {
+        const response = await axios.get(withBase("/api/auth/me"), {
+          withCredentials: true,
+          skipAuthRefresh: true,  // 인터셉터 우회 (직접 refresh 처리)
+        });
+        setUserFromResponse(response.data);
+      } catch (error: unknown) {
+        // 401이면 refresh token으로 갱신 시도
+        if (axios.isAxiosError(error) && error.response?.status === 401) {
+          try {
+            await refreshAccessToken();
+            // refresh 성공 후 다시 me 호출
+            const response = await axios.get(withBase("/api/auth/me"), {
+              withCredentials: true,
+              skipAuthRefresh: true,
+            });
+            setUserFromResponse(response.data);
+          } catch {
+            // refresh도 실패 = 진짜 게스트 (리다이렉트 없이 조용히 처리)
+            console.log("Not logged in");
+          }
+        } else {
+          console.log("Not logged in");
+        }
       } finally {
         // 인증 체크 완료 (성공/실패 상관없이)
         setAuthLoading(false);
