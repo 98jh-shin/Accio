@@ -198,11 +198,17 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
         except Exception as e:
             logger.error(f"[Redis] 히스토리 로드 실패: {e}")
 
-    # Tool Handlers 준비
+    # Router LLM으로 Tool 판단 및 Category-aware prompt 생성 (Tool Handlers보다 먼저 실행)
+    from .category_handler import get_category_aware_prompt
+    category_prompt, route_result = await get_category_aware_prompt(user_message, bedrock_client)
+    logger.info(f"[Chat Stream] 🎯 Router selected tool: {route_result.get('tool', 'default')}")
+    logger.info(f"[Chat Stream] 🎯 Router queries: {route_result.get('queries', [])}")
+
+    # Tool Handlers 준비 (Router 결과 전달)
     from .tools import SHOPPING_TOOLS, TOOL_AUTH_REQUIRED, ToolHandlers
     db = get_db()
     es = get_search_client()
-    tool_handlers_instance = ToolHandlers(db, es, redis_client=redis_client, user_id=user_id, conversation_id=conv_id, bedrock_client=bedrock_client)
+    tool_handlers_instance = ToolHandlers(db, es, redis_client=redis_client, user_id=user_id, conversation_id=conv_id, route_info=route_result, bedrock_client=bedrock_client)
 
     # 게스트 사용자는 인증 필요 Tool 필터링
     if not user_id:
@@ -260,10 +266,26 @@ async def chat_stream(http_request: Request, chat_request: ChatRequest):
     else:
         logger.info("[Chat Stream] ℹ️ No current_product_id provided")
 
-    # Router LLM으로 Tool 판단 및 Category-aware prompt 생성
-    from .category_handler import get_category_aware_prompt
-    category_prompt, route_result = await get_category_aware_prompt(user_message, bedrock_client)
-    logger.info(f"[Chat Stream] 🎯 Router selected tool: {route_result.get('tool', 'default')}")
+    # 🚨 Router가 선택한 Tool 강제 적용
+    # Router가 multi_search_products를 선택했다면, 해당 Tool만 사용 가능하도록 제한
+    router_selected_tool = route_result.get('tool')
+    if router_selected_tool == 'multi_search_products':
+        logger.info("[Chat Stream] 🔒 Enforcing router's tool selection: multi_search_products only")
+        # multi_search_products만 포함하도록 필터링
+        filtered_tools = [
+            tool for tool in filtered_tools
+            if tool["toolSpec"]["name"] == "multi_search_products"
+        ]
+        if not filtered_tools:
+            # 만약 multi_search_products가 없다면 (예상 밖의 상황) 전체 도구 유지
+            logger.warning("[Chat Stream] ⚠️ multi_search_products not found in tools, keeping all")
+            if not user_id:
+                filtered_tools = [
+                    tool for tool in SHOPPING_TOOLS
+                    if tool["toolSpec"]["name"] not in TOOL_AUTH_REQUIRED
+                ]
+            else:
+                filtered_tools = SHOPPING_TOOLS
 
     # System Prompt 생성 (날짜 및 인증 정보 추가)
     from datetime import datetime
@@ -913,11 +935,17 @@ async def chat(http_request: Request, chat_request: ChatRequest):
         except Exception as e:
             logger.error(f"[Redis] 히스토리 로드 실패: {e}")
 
-    # Tool Handlers 준비
+    # Router LLM으로 Tool 판단 및 Category-aware prompt 생성 (Tool Handlers보다 먼저 실행)
+    from .category_handler import get_category_aware_prompt
+    category_prompt, route_result = await get_category_aware_prompt(user_message, bedrock_client)
+    logger.info(f"[Chat] 🎯 Router selected tool: {route_result.get('tool', 'default')}")
+    logger.info(f"[Chat] 🎯 Router queries: {route_result.get('queries', [])}")
+
+    # Tool Handlers 준비 (Router 결과 전달)
     from .tools import SHOPPING_TOOLS, TOOL_AUTH_REQUIRED, ToolHandlers
     db = get_db()
     es = get_search_client()
-    tool_handlers_instance = ToolHandlers(db, es, redis_client=redis_client, user_id=user_id, conversation_id=conv_id, bedrock_client=bedrock_client)
+    tool_handlers_instance = ToolHandlers(db, es, redis_client=redis_client, user_id=user_id, conversation_id=conv_id, route_info=route_result, bedrock_client=bedrock_client)
 
     # 게스트 사용자는 인증 필요 Tool 필터링
     if not user_id:
@@ -941,10 +969,26 @@ async def chat(http_request: Request, chat_request: ChatRequest):
         else:
             tool_handlers[tool_name] = handler
 
-    # Router LLM으로 Tool 판단 및 Category-aware prompt 생성
-    from .category_handler import get_category_aware_prompt
-    category_prompt, route_result = await get_category_aware_prompt(user_message, bedrock_client)
-    logger.info(f"[Chat] 🎯 Router selected tool: {route_result.get('tool', 'default')}")
+    # 🚨 Router가 선택한 Tool 강제 적용
+    # Router가 multi_search_products를 선택했다면, 해당 Tool만 사용 가능하도록 제한
+    router_selected_tool = route_result.get('tool')
+    if router_selected_tool == 'multi_search_products':
+        logger.info("[Chat] 🔒 Enforcing router's tool selection: multi_search_products only")
+        # multi_search_products만 포함하도록 필터링
+        filtered_tools = [
+            tool for tool in filtered_tools
+            if tool["toolSpec"]["name"] == "multi_search_products"
+        ]
+        if not filtered_tools:
+            # 만약 multi_search_products가 없다면 (예상 밖의 상황) 전체 도구 유지
+            logger.warning("[Chat] ⚠️ multi_search_products not found in tools, keeping all")
+            if not user_id:
+                filtered_tools = [
+                    tool for tool in SHOPPING_TOOLS
+                    if tool["toolSpec"]["name"] not in TOOL_AUTH_REQUIRED
+                ]
+            else:
+                filtered_tools = SHOPPING_TOOLS
 
     # System Prompt 생성 (날짜 및 인증 정보 추가)
     from datetime import datetime

@@ -1081,8 +1081,17 @@ class ToolHandlers:
     async def multi_search_products(self, queries: List[str], main_query: str) -> Dict[str, Any]:
         """다중 상품 검색 Tool + LLM 리랭킹 (MULTISEARCH용)"""
         try:
+            # 🚨 CRITICAL: Router의 queries를 우선 사용 (LLM이 재생성하는 것 방지)
+            router_queries = self.route_info.get("queries")
+            if router_queries:
+                logger.info(f"[Tool] multi_search_products: ✅ Using Router's queries: {router_queries}")
+                logger.info(f"[Tool] multi_search_products: ❌ Ignoring LLM's queries: {queries}")
+                queries = router_queries  # Router의 queries로 덮어쓰기
+            else:
+                logger.info(f"[Tool] multi_search_products: ⚠️ No Router queries found, using LLM's queries: {queries}")
+
             logger.info(
-                f"[Tool] multi_search_products: queries={queries}, main_query={main_query}")
+                f"[Tool] multi_search_products: Final queries={queries}, main_query={main_query}")
 
             # Router가 판단한 카테고리 가져오기
             category = self.route_info.get("category")
@@ -1231,6 +1240,13 @@ class ToolHandlers:
         Returns:
             LLM이 선택한 top_k 상품 리스트 (llm_reason 포함)
         """
+        # 🔴 리랭킹 비활성화 - 검색 결과 상위 top_k개만 반환
+        logger.info(f"[LLM Rerank] DISABLED - returning top {top_k} products without reranking")
+        result = products[:top_k].copy()
+        for product in result:
+            product["llm_reason"] = "리랭킹 비활성화됨"
+        return result
+
         try:
             if not products:
                 return []

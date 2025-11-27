@@ -24,7 +24,12 @@ BASE_SHOPPING_ASSISTANT = """
 - 이 정보를 활용하여 사용자가 원하는 상품을 검색하세요
 - 예: "(사용자가 보낸 이미지를 분석한 결과: 하츄핑 (캐치티니핑))" → "하츄핑" 관련 상품 검색
 
-# Tool Usage
+# Tool Usage - CRITICAL
+⚠️ **ABSOLUTE RULE: Router가 선택한 Tool을 반드시 사용하세요**
+- Router가 multi_search_products를 선택했다면, 절대로 semantic_search나 다른 Tool로 바꾸지 마세요
+- Router가 이미 최적의 Tool을 선택했으므로, 당신은 그 Tool을 사용하기만 하면 됩니다
+- Tool 변경은 절대 금지입니다
+
 - Tool을 먼저 실행하고 결과를 확인 후 답변
 - Tool 결과가 없으면 "검색 결과가 없습니다"라고 안내
 - 추천 시 반드시 실제 검색된 상품만 언급

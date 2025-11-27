@@ -26,8 +26,21 @@ TOOL_PROMPTS = {
 
     "multi_search_products": """
 ## 여러 상품 동시 검색
-**CRITICAL**: Router가 이미 이 Tool을 선택했다면, **반드시 multi_search_products Tool을 사용**하세요.
-다른 Tool(semantic_search 등)로 전환하지 마세요.
+
+🚨 **ABSOLUTE RULE - 절대 규칙 - 이것을 무시하지 마세요**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Router가 multi_search_products를 선택했습니다.
+당신은 반드시 multi_search_products Tool을 사용해야 합니다.
+
+❌ 절대 금지:
+- semantic_search로 변경 ❌
+- search_products로 변경 ❌
+- 다른 어떤 Tool로도 변경 ❌
+
+✅ 반드시 해야 할 것:
+- multi_search_products Tool 사용
+- Router가 제공한 queries를 그대로 사용
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 ### 사용 케이스
 1. **요리/레시피 재료**: "파스타 재료", "김치찌개 재료"
@@ -41,11 +54,6 @@ TOOL_PROMPTS = {
 - 각 검색어(query)마다 대표 상품 1-2개 추천
 - 전체 목록을 조합하여 종합 안내
 - 누락된 항목 확인 및 추가 제안
-
-### 중요
-- Router가 이미 쿼리 목록 생성 완료 (queries 파라미터)
-- **반드시 multi_search_products Tool 호출** - semantic_search 사용 금지
-- 각 쿼리 결과를 조합하여 답변
 
 ### 예시 1: 요리 재료
 "김치찌개 재료" (queries: ["배추김치", "돼지고기", "두부", "대파", "마늘"])
