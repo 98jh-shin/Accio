@@ -937,15 +937,29 @@ export function AISearchPage({
         requestBody.current_product_id = currentProductId;
       }
 
-      // Fetch를 사용한 SSE 스트리밍
-      const response = await fetch(`${API_URL}/api/chat/stream`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(requestBody),
-      });
+      // Fetch를 사용한 SSE 스트리밍 (401 시 토큰 갱신 후 재시도)
+      const fetchStream = async () => {
+        return fetch(`${API_URL}/api/chat/stream`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(requestBody),
+        });
+      };
+
+      let response = await fetchStream();
+
+      // 401이면 토큰 갱신 후 재시도
+      if (response.status === 401) {
+        try {
+          await axios.post(`${API_URL}/api/auth/refresh`, {}, { withCredentials: true });
+          response = await fetchStream();
+        } catch {
+          // refresh 실패 시 원래 401 응답 유지
+        }
+      }
 
       if (!response.ok) {
         throw new Error("AI 응답 실패");
@@ -1173,21 +1187,12 @@ export function AISearchPage({
         requestBody.images = imageData;
       }
 
-      // 백엔드 API 호출
-      const response = await fetch(`${API_URL}/api/chat`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(requestBody),
+      // 백엔드 API 호출 (axios 인터셉터로 자동 토큰 갱신)
+      const response = await axios.post(`${API_URL}/api/chat`, requestBody, {
+        withCredentials: true,
       });
 
-      if (!response.ok) {
-        throw new Error("AI 응답 실패");
-      }
-
-      const data = await response.json();
+      const data = response.data;
 
       // conversation_id 저장
       if (data.conversation_id) {
@@ -1322,17 +1327,14 @@ export function AISearchPage({
   const fetchConversationList = useCallback(async () => {
     if (!currentUser?.id) return [];
     try {
-      const res = await fetch(`${API_URL}/api/chat/conversations`, {
-        credentials: "include",
+      const res = await axios.get(`${API_URL}/api/chat/conversations`, {
+        withCredentials: true,
       });
-      if (res.ok) {
-        const data = await res.json();
-        const convs = Array.isArray(data.conversations)
-          ? (data.conversations as string[])
-          : [];
-        setConversationList(convs);
-        return convs;
-      }
+      const convs = Array.isArray(res.data.conversations)
+        ? (res.data.conversations as string[])
+        : [];
+      setConversationList(convs);
+      return convs;
     } catch (e) {
       console.error("[AI Search] failed to fetch conversation list", e);
     }
@@ -1370,25 +1372,23 @@ export function AISearchPage({
       setPrevConversationIndex(prevConversationIndex + 1);
       isRestoringLatestRef.current = true;
       try {
-        const res = await fetch(`${API_URL}/api/chat/history/${targetConvId}`, {
-          credentials: "include",
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.messages) {
-            // 자동 스크롤 막기 (버튼/스크롤 공통)
-            skipAutoScrollRef.current = true;
-            setMessages((prev) => [...data.messages, ...prev]);
-            if (scrollTriggered) {
-              // 앞에 prepend한 만큼 스크롤 위치 보정
-              requestAnimationFrame(() => {
-                const container = chatContainerRef.current;
-                if (!container) return;
-                const newHeight = container.scrollHeight;
-                const diff = newHeight - prevScrollHeight;
-                container.scrollTop = prevScrollTop + diff;
-              });
-            }
+        const res = await axios.get(
+          `${API_URL}/api/chat/history/${targetConvId}`,
+          { withCredentials: true }
+        );
+        if (res.data.messages) {
+          // 자동 스크롤 막기 (버튼/스크롤 공통)
+          skipAutoScrollRef.current = true;
+          setMessages((prev) => [...res.data.messages, ...prev]);
+          if (scrollTriggered) {
+            // 앞에 prepend한 만큼 스크롤 위치 보정
+            requestAnimationFrame(() => {
+              const container = chatContainerRef.current;
+              if (!container) return;
+              const newHeight = container.scrollHeight;
+              const diff = newHeight - prevScrollHeight;
+              container.scrollTop = prevScrollTop + diff;
+            });
           }
         }
       } catch (e) {
