@@ -1417,6 +1417,8 @@ export function AISearchPage({
 
   // 새 검색 경로로 진입했는지 표시 (헤더에서 query 전달 시 true)
   const ignoreAutoRestoreRef = useRef(false);
+  // sessionStorage 복원 완료 여부 (불필요한 effect 재실행 방지)
+  const hasRestoredFromSessionRef = useRef(false);
 
   // currentUser가 변경될 때 (로그인/로그아웃) state 초기화
   const prevUserIdRef = useRef<string | null | undefined>(undefined);
@@ -1460,6 +1462,9 @@ export function AISearchPage({
       setDataError(null);
       setSearchInput("");
       setUploadedImages([]);
+
+      // 새 유저의 sessionStorage 복원을 위해 ref 초기화
+      hasRestoredFromSessionRef.current = false;
 
       prevUserIdRef.current = currentUserId;
     }
@@ -1539,6 +1544,11 @@ export function AISearchPage({
       return;
     }
 
+    // 이미 복원 완료된 경우 스킵 (불필요한 effect 재실행 방지)
+    if (hasRestoredFromSessionRef.current) {
+      return;
+    }
+
     const stateKey = `ai-chat-state-${currentUser?.id || "guest"}`;
 
     try {
@@ -1548,12 +1558,8 @@ export function AISearchPage({
       if (saved && !incomingQuery) {
         const state = JSON.parse(saved);
 
-        // 중복 방지: 대화가 있고, 현재 메시지가 없을 때만 복원
-        if (
-          state.messages &&
-          state.messages.length > 0 &&
-          messages.length === 0
-        ) {
+        // 복원할 대화가 있을 때만 복원
+        if (state.messages && state.messages.length > 0) {
           console.log(
             "[sessionStorage] 상태 복원:",
             state.messages.length,
@@ -1580,10 +1586,14 @@ export function AISearchPage({
           ignoreAutoRestoreRef.current = true;
         }
       }
+
+      // 복원 시도 완료 표시 (성공/실패 상관없이)
+      hasRestoredFromSessionRef.current = true;
     } catch (error) {
       console.error("[sessionStorage] 상태 복원 실패:", error);
+      hasRestoredFromSessionRef.current = true;
     }
-  }, [authLoading, currentUser?.id, incomingQuery, messages.length]);
+  }, [authLoading, currentUser?.id, incomingQuery]);
 
   // 상태 복원 (새로고침/뒤로가기 재진입 시 자동, 새 검색 진입 시 스킵)
   useEffect(() => {
