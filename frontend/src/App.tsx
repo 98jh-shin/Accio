@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { Header } from "./components/Header";
 import { HomePage } from "./components/HomePage";
@@ -28,6 +28,7 @@ import { RecentlyViewedPage } from "./components/RecentlyViewedPage";
 import { BecomeSellerPage } from "./components/BecomeSellerPage";
 import { MyReviewsPage } from "./components/MyReviewsPage";
 import axios, { AxiosError, AxiosRequestConfig } from "axios";
+import { refreshAccessToken, handleAuthFailure } from "./utils/auth";
 import { useAppState } from "./context/app-state";
 import { PromoPage } from "./components/PromoPage";
 import { FloatingChatButton } from "./components/FloatingChatButton";
@@ -107,7 +108,6 @@ const API_URL =
 const withBase = (path: string) => (API_URL ? `${API_URL}${path}` : path);
 
 function useJwtRefreshInterceptor() {
-  const refreshPromiseRef = useRef<Promise<unknown> | null>(null);
   const { logout } = useAppState();
 
   useEffect(() => {
@@ -134,34 +134,15 @@ function useJwtRefreshInterceptor() {
 
         config._retry = true;
 
-        if (!refreshPromiseRef.current) {
-          refreshPromiseRef.current = client.post(
-            withBase("/api/auth/refresh"),
-            {},
-            { withCredentials: true }
-          );
-        }
-
         try {
-          await refreshPromiseRef.current;
-          refreshPromiseRef.current = null;
+          // 공통 함수 사용 (전역에서 중복 호출 방지)
+          await refreshAccessToken();
 
           config.withCredentials = true;
-          return client(config); //access 갱신 후 원요청 재시도
+          return client(config); // access 갱신 후 원요청 재시도
         } catch (refreshErr) {
-          refreshPromiseRef.current = null;
-
           // refresh 실패 시 로그아웃 처리
-          console.error("토큰 갱신 실패:", refreshErr);
-
-          // Context 상태 정리 후 리다이렉트
-          logout();
-
-          // 현재 페이지가 로그인 페이지가 아닐 때만 리다이렉트
-          if (window.location.pathname !== "/login") {
-            window.location.href = "/login";
-          }
-
+          handleAuthFailure(logout);
           return Promise.reject(refreshErr);
         }
       }

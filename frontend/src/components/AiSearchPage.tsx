@@ -39,6 +39,7 @@ import ai_main1Animation from "../assets/ai_main1.json";
 import lastAnimation from "../assets/last.json";
 import axios from "axios";
 import { toast } from "sonner";
+import { refreshAccessToken, handleAuthFailure } from "../utils/auth";
 import "./AiSearchPage.css";
 
 const API_URL = (import.meta.env.VITE_API_URL as string) || "";
@@ -220,7 +221,6 @@ export function AISearchPage({
   const saveToSessionStorageRef = useRef<() => void>(() => {});
   const isFirstMountRef = useRef(true); // 첫 마운트 추적
   const isStreamingRef = useRef(false); // 스트리밍 상태 추적 (클로저 문제 해결)
-  const refreshPromiseRef = useRef<Promise<unknown> | null>(null); // 토큰 갱신 중복 호출 방지
 
   // 데이터 관련 상태
   const [currentSearchQuery, setCurrentSearchQuery] = useState("");
@@ -952,28 +952,13 @@ export function AISearchPage({
 
       let response = await fetchStream();
 
-      // 401이면 토큰 갱신 후 재시도 (App.tsx 인터셉터와 동일한 패턴)
+      // 401이면 토큰 갱신 후 재시도 (공통 함수 사용)
       if (response.status === 401) {
         try {
-          // 중복 호출 방지: 이미 갱신 중이면 기존 Promise 재사용
-          if (!refreshPromiseRef.current) {
-            refreshPromiseRef.current = axios.post(
-              `${API_URL}/api/auth/refresh`,
-              {},
-              { withCredentials: true }
-            );
-          }
-          await refreshPromiseRef.current;
-          refreshPromiseRef.current = null;
+          await refreshAccessToken();
           response = await fetchStream();
         } catch (refreshErr) {
-          refreshPromiseRef.current = null;
-          // refresh 실패 시 로그아웃 처리 (App.tsx 인터셉터와 동일)
-          console.error("토큰 갱신 실패:", refreshErr);
-          logout();
-          if (window.location.pathname !== "/login") {
-            window.location.href = "/login";
-          }
+          handleAuthFailure(logout);
           throw refreshErr;
         }
       }
