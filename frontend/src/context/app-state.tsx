@@ -198,6 +198,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       try {
         const response = await axios.get(withBase("/api/auth/me"), {
           withCredentials: true,
+          skipAuthRefresh: true,  // 게스트 401 시 리다이렉트 방지
         });
 
         const user = response.data;
