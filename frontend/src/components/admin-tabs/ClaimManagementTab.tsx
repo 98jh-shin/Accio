@@ -333,7 +333,10 @@ export function ClaimManagementTab({
         }
 
         // 우선순위 필터가 없으면 감정 필터로 필터 (둘 다 활성화되면 우선순위만 사용)
-        if (filters.priorityLevels.length === 0 && filters.sentiments.length > 0) {
+        if (
+          filters.priorityLevels.length === 0 &&
+          filters.sentiments.length > 0
+        ) {
           if (!filters.sentiments.includes(sentiment)) return false;
         }
 
@@ -358,19 +361,11 @@ export function ClaimManagementTab({
       );
     }
 
-    // 우선순위 기반 정렬
+    // 신청 날짜 기반 정렬 (최신순)
     filtered.sort((a, b) => {
-      const priorityOrder: Record<string, number> = {
-        urgent: 0,
-        high: 1,
-        medium: 2,
-        low: 3,
-      };
-
-      const aLevel = calculatePriorityLevel(a);
-      const bLevel = calculatePriorityLevel(b);
-
-      return priorityOrder[aLevel] - priorityOrder[bLevel];
+      return (
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
     });
 
     setClaims(filtered);
@@ -503,7 +498,9 @@ export function ClaimManagementTab({
             {/* 카테고리 팝오버 */}
             {showCategoryPopover && (
               <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-xl border border-gray-200 z-50 p-5 space-y-3">
-                <h3 className="text-sm font-semibold text-gray-900 mb-3">카테고리</h3>
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">
+                  카테고리
+                </h3>
                 <div className="space-y-2 max-h-96 overflow-y-auto">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -520,7 +517,9 @@ export function ClaimManagementTab({
                   {CATEGORY_KEYS.map((category) => {
                     const count = getCategoryCount(category);
                     return (
-                      <label key={category} className="flex items-center gap-2 cursor-pointer">
+                      <label
+                        key={category}
+                        className="flex items-center gap-2 cursor-pointer">
                         <input
                           type="radio"
                           name="category"
@@ -529,7 +528,8 @@ export function ClaimManagementTab({
                           className="rounded-full"
                         />
                         <span className="text-sm text-gray-700">
-                          {CATEGORY_LABELS[category]} {count > 0 && `(${count})`}
+                          {CATEGORY_LABELS[category]}{" "}
+                          {count > 0 && `(${count})`}
                         </span>
                       </label>
                     );
@@ -715,11 +715,12 @@ export function ClaimManagementTab({
             <div className="border rounded-lg overflow-hidden">
               {/* 테이블 헤더 */}
               <div className="bg-gray-50 border-b">
-                <div className="grid grid-cols-11 gap-3 px-6 py-3 text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                <div className="grid grid-cols-12 gap-3 px-6 py-3 text-xs font-semibold text-gray-700 uppercase tracking-wider">
                   <div className="col-span-2">상품명</div>
                   <div>타입</div>
                   <div>책임자</div>
-                  <div>우선순위</div>
+                  <div>카테고리</div>
+                  <div>심각도</div>
                   <div>환불액</div>
                   <div className="pl-1">상태</div>
                   <div>신청일</div>
@@ -750,7 +751,7 @@ export function ClaimManagementTab({
                           }
                         }}
                         className="w-full hover:bg-gray-50 transition-colors text-left">
-                        <div className="grid grid-cols-11 gap-3 px-6 py-4 text-sm items-center">
+                        <div className="grid grid-cols-12 gap-3 px-6 py-4 text-sm items-center">
                           {/* 상품명 */}
                           <div className="col-span-2 truncate">
                             <p className="font-medium text-gray-900 truncate">
@@ -770,21 +771,46 @@ export function ClaimManagementTab({
                           </div>
 
                           {/* 책임자 */}
-                          <div className="flex flex-col items-start justify-center w-full">
-                            <p className="text-sm font-medium">
+                          <div className="flex justify-start">
+                            <Badge
+                              className={
+                                claim.ai_analysis?.seller_fault
+                                  ? "bg-red-100 text-red-800 border border-red-300 text-xs"
+                                  : "bg-blue-100 text-blue-800 border border-blue-300 text-xs"
+                              }>
                               {claim.ai_analysis?.seller_fault
                                 ? "판매자"
                                 : "고객"}
+                            </Badge>
+                          </div>
+
+                          {/* 카테고리 */}
+                          <div className="flex justify-start">
+                            <p className="text-sm text-gray-700 truncate">
+                              {claim.ai_analysis?.category
+                                ? CATEGORY_LABELS[
+                                    claim.ai_analysis
+                                      .category as keyof typeof CATEGORY_LABELS
+                                  ]
+                                : "-"}
                             </p>
                           </div>
 
-                          {/* 우선순위 */}
+                          {/* 심각도 */}
                           <div className="flex justify-start">
                             <Badge
-                              className={`${getPriorityBadgeColor(
-                                calculatePriorityLevel(claim)
-                              )} text-xs`}>
-                              {getPriorityLabel(calculatePriorityLevel(claim))}
+                              className={
+                                claim.ai_analysis?.severity === "high"
+                                  ? "bg-red-100 text-red-800 text-xs"
+                                  : claim.ai_analysis?.severity === "medium"
+                                  ? "bg-yellow-100 text-yellow-800 text-xs"
+                                  : "bg-green-100 text-green-800 text-xs"
+                              }>
+                              {claim.ai_analysis?.severity === "high"
+                                ? "높음"
+                                : claim.ai_analysis?.severity === "medium"
+                                ? "중간"
+                                : "낮음"}
                             </Badge>
                           </div>
 
@@ -833,117 +859,18 @@ export function ClaimManagementTab({
                       {expandedClaimId === claim.id && (
                         <div className="bg-gray-50 px-6 py-4 border-t">
                           <div className="space-y-6">
-                            {/* AI 분석 정보 */}
-                            {claim.ai_analysis && (
-                              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                                <div className="flex-1 space-y-3">
-                                  <h4 className="font-semibold text-gray-900">
-                                    AI 분석 요약
-                                  </h4>
-
-                                  <div className="grid grid-cols-2 gap-3">
-                                    {/* 우선순위 */}
-                                    <div className="bg-white p-3 rounded border border-blue-100">
-                                      <p className="text-xs text-gray-600 mb-1">
-                                        우선순위
-                                      </p>
-                                      <Badge
-                                        className={getPriorityBadgeColor(
-                                          calculatePriorityLevel(claim)
-                                        )}>
-                                        {getPriorityLabel(
-                                          calculatePriorityLevel(claim)
-                                        )}
-                                      </Badge>
-                                    </div>
-
-                                    {/* 심각도 */}
-                                    <div className="bg-white p-3 rounded border border-blue-100">
-                                      <p className="text-xs text-gray-600 mb-1">
-                                        심각도
-                                      </p>
-                                      <Badge
-                                        className={
-                                          claim.ai_analysis.severity === "high"
-                                            ? "bg-red-100 text-red-800"
-                                            : claim.ai_analysis.severity ===
-                                              "medium"
-                                            ? "bg-yellow-100 text-yellow-800"
-                                            : "bg-green-100 text-green-800"
-                                        }>
-                                        {claim.ai_analysis.severity === "high"
-                                          ? "높음"
-                                          : claim.ai_analysis.severity ===
-                                            "medium"
-                                          ? "중간"
-                                          : "낮음"}
-                                      </Badge>
-                                    </div>
-
-                                    {/* 책임자 */}
-                                    <div className="bg-white p-3 rounded border border-blue-100">
-                                      <p className="text-xs text-gray-600 mb-1">
-                                        책임자
-                                      </p>
-                                      <p className="text-sm font-medium text-gray-900">
-                                        {claim.ai_analysis.seller_fault
-                                          ? "판매자 책임"
-                                          : "고객 책임"}
-                                      </p>
-                                    </div>
-
-                                    {/* 고객 감정 */}
-                                    <div className="bg-white p-3 rounded border border-blue-100">
-                                      <p className="text-xs text-gray-600 mb-1">
-                                        고객 감정
-                                      </p>
-                                      <p className="text-sm font-medium text-gray-900">
-                                        {getSentimentEmoji(
-                                          claim.ai_analysis.sentiment
-                                        )}
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  {/* 권장 조치사항 */}
-                                  <div className="bg-white p-3 rounded border border-blue-100">
-                                    <p className="text-xs text-gray-600 mb-1">
-                                      권장 조치사항
-                                    </p>
-                                    <p className="text-sm text-gray-800">
-                                      {claim.ai_analysis.suggested_action}
-                                    </p>
-                                  </div>
-
-                                  {/* 주요 키워드 */}
-                                  {claim.ai_analysis.keywords &&
-                                    claim.ai_analysis.keywords.length > 0 && (
-                                      <div className="bg-white p-3 rounded border border-blue-100">
-                                        <p className="text-xs text-gray-600 mb-2">
-                                          주요 키워드
-                                        </p>
-                                        <div className="flex flex-wrap gap-2">
-                                          {claim.ai_analysis.keywords.map(
-                                            (keyword, idx) => (
-                                              <Badge
-                                                key={idx}
-                                                className="bg-blue-100 text-blue-800 text-xs">
-                                                {keyword}
-                                              </Badge>
-                                            )
-                                          )}
-                                        </div>
-                                      </div>
-                                    )}
-                                </div>
-                              </div>
-                            )}
-
                             {/* 상품 목록 */}
                             <div>
-                              <h4 className="mb-3 text-sm font-semibold text-gray-900">
-                                상품 목록
-                              </h4>
+                              <div className="flex items-center justify-between mb-3">
+                                <h4 className="font-semibold text-gray-900">
+                                  상품
+                                </h4>
+                                <p className="text-xs font-semibold text-gray-500">
+                                  {new Date(
+                                    claim.created_at
+                                  ).toLocaleDateString()}
+                                </p>
+                              </div>
                               <div className="space-y-3">
                                 {claim.items.map((item, idx) => (
                                   <div
@@ -982,9 +909,125 @@ export function ClaimManagementTab({
                               </div>
                             </div>
 
+                            {/* AI 분석 정보 */}
+                            {claim.ai_analysis && (
+                              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                                <div className="flex-1 space-y-4">
+                                  <h4 className="font-semibold text-gray-900">
+                                    AI 분석 요약
+                                  </h4>
+
+                                  {/* 카테고리 / 키워드 (가로 배치) */}
+                                  <div className="grid grid-cols-2 gap-3">
+                                    {/* 카테고리 */}
+                                    <div className="bg-white p-3 rounded border border-blue-100">
+                                      <p className="text-xs text-gray-600 mb-2">
+                                        카테고리
+                                      </p>
+                                      <p className="text-sm text-gray-800">
+                                        {claim.ai_analysis.category
+                                          ? CATEGORY_LABELS[
+                                              claim.ai_analysis
+                                                .category as keyof typeof CATEGORY_LABELS
+                                            ]
+                                          : "-"}
+                                      </p>
+                                    </div>
+
+                                    {/* 주요 키워드 */}
+                                    {claim.ai_analysis.keywords &&
+                                      claim.ai_analysis.keywords.length > 0 && (
+                                        <div className="bg-white p-3 rounded border border-blue-100">
+                                          <p className="text-xs text-gray-600 mb-2">
+                                            키워드
+                                          </p>
+                                          <div className="flex flex-wrap gap-2">
+                                            {claim.ai_analysis.keywords.map(
+                                              (keyword, idx) => (
+                                                <Badge
+                                                  key={idx}
+                                                  className="bg-blue-100 text-blue-800 text-xs">
+                                                  {keyword}
+                                                </Badge>
+                                              )
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
+                                  </div>
+
+                                  {/* 책임자 / 우선순위 / 고객 감정 */}
+                                  <div className="grid grid-cols-3 gap-3">
+                                    {/* 책임자 */}
+                                    <div className="bg-white p-3 rounded border border-blue-100">
+                                      <p className="text-xs text-gray-600 mb-2">
+                                        책임자
+                                      </p>
+                                      <Badge
+                                        className={
+                                          claim.ai_analysis.seller_fault
+                                            ? "bg-red-100 text-red-800 border border-red-300 text-xs"
+                                            : "bg-blue-100 text-blue-800 border border-blue-300 text-xs"
+                                        }>
+                                        {claim.ai_analysis.seller_fault
+                                          ? "판매자"
+                                          : "고객"}
+                                      </Badge>
+                                    </div>
+
+                                    {/* 우선순위 */}
+                                    <div className="bg-white p-3 rounded border border-blue-100">
+                                      <p className="text-xs text-gray-600 mb-2">
+                                        우선순위
+                                      </p>
+                                      <Badge
+                                        className={`${getPriorityBadgeColor(
+                                          calculatePriorityLevel(claim)
+                                        )} border text-xs`}>
+                                        {getPriorityLabel(
+                                          calculatePriorityLevel(claim)
+                                        )}
+                                      </Badge>
+                                    </div>
+
+                                    {/* 고객 감정 */}
+                                    <div className="bg-white p-3 rounded border border-blue-100">
+                                      <p className="text-xs text-gray-600 mb-2">
+                                        고객 감정
+                                      </p>
+                                      <Badge
+                                        className={
+                                          claim.ai_analysis.sentiment ===
+                                          "angry"
+                                            ? "bg-red-100 text-red-800 border border-red-300 text-xs"
+                                            : claim.ai_analysis.sentiment ===
+                                              "disappointed"
+                                            ? "bg-yellow-100 text-yellow-800 border border-yellow-300 text-xs"
+                                            : "bg-gray-100 text-gray-800 border border-gray-300 text-xs"
+                                        }>
+                                        {getSentimentEmoji(
+                                          claim.ai_analysis.sentiment
+                                        )}
+                                      </Badge>
+                                    </div>
+                                  </div>
+
+                                  {/* 권장 조치사항 */}
+                                  <div className="bg-white p-3 rounded border border-blue-100">
+                                    <p className="text-xs text-gray-600 mb-2">
+                                      권장 조치사항
+                                    </p>
+                                    <p className="text-sm text-gray-800">
+                                      {claim.ai_analysis.suggested_action}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
                             {/* 사유 */}
                             <div>
-                              <h4 className="mb-2 text-sm font-semibold text-gray-900">
+                              <h4 className="mb-2 font-semibold text-gray-900">
                                 {claim.type === "cancel" ? "취소" : "반품"} 사유
                               </h4>
                               <div className="bg-white p-3 rounded">
@@ -1020,24 +1063,50 @@ export function ClaimManagementTab({
                                 </div>
                               )}
 
-                            {/* 환불 금액 및 버튼 */}
-                            <div className="flex items-center justify-between bg-white p-4 rounded border-t">
-                              <div>
-                                <span className="text-sm text-gray-600">
-                                  환불 금액
-                                </span>
-                                <p className="text-lg font-semibold text-gray-900">
-                                  {selectedClaim
-                                    ? getRefundAmount(
-                                        selectedClaim
-                                      ).toLocaleString()
-                                    : "0"}
-                                  원
-                                </p>
+                            {/* 환불 금액 상세 및 버튼 */}
+                            <div className="bg-white p-4 rounded border">
+                              <div className="space-y-3">
+                                {/* 환불 금액 상세 정보 */}
+                                <div className="space-y-2">
+                                  <div className="flex justify-between text-sm">
+                                    <span className="text-gray-600">
+                                      주문금액
+                                    </span>
+                                    <span className="font-medium text-gray-900">
+                                      {claim.refund_amount.toLocaleString()}원
+                                    </span>
+                                  </div>
+                                  {claim.ai_analysis?.seller_fault &&
+                                    typeof claim.ai_analysis
+                                      ?.estimated_shipping_fee === 'number' && (
+                                      <div className="flex justify-between text-sm">
+                                        <span className="text-gray-600">
+                                          배송비
+                                        </span>
+                                        <span className="font-medium text-gray-900">
+                                          {claim.ai_analysis.estimated_shipping_fee.toLocaleString()}
+                                          원
+                                        </span>
+                                      </div>
+                                    )}
+                                  <div className="border-t pt-2 flex justify-between">
+                                    <span className="font-semibold text-gray-900">
+                                      환불 금액
+                                    </span>
+                                    <span className="text-lg font-bold text-gray-900">
+                                      {selectedClaim
+                                        ? getRefundAmount(
+                                            selectedClaim
+                                          ).toLocaleString()
+                                        : "0"}
+                                      원
+                                    </span>
+                                  </div>
+                                </div>
                               </div>
 
                               {claim.status === "pending" && (
-                                <div className="flex gap-2">
+                                <div className="flex justify-end pt-2 gap-2 ">
                                   <Button
                                     size="sm"
                                     onClick={() => handleApprove(claim.id)}
