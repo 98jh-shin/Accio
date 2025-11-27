@@ -14,7 +14,11 @@ let refreshPromise: Promise<void> | null = null;
 export async function refreshAccessToken(): Promise<void> {
   if (!refreshPromise) {
     refreshPromise = axios
-      .post(`${API_URL}/api/auth/refresh`, {}, { withCredentials: true })
+      .post(
+        `${API_URL}/api/auth/refresh`,
+        {},
+        { withCredentials: true, skipAuthRefresh: true } // 인터셉터 무한 루프 방지
+      )
       .then(() => {})
       .finally(() => {
         refreshPromise = null;

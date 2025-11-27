@@ -958,12 +958,12 @@ export function AISearchPage({
           await refreshAccessToken();
           response = await fetchStream();
 
-          // 재시도 후에도 401이면 명시적으로 로그아웃 처리
+          // 재시도 후에도 401이면 에러 throw (catch에서 로그아웃 처리)
           if (response.status === 401) {
-            handleAuthFailure(logout);
             throw new Error("인증이 만료되었습니다. 다시 로그인해주세요.");
           }
         } catch (refreshErr) {
+          // refreshAccessToken 실패 또는 재시도 후 401 - 한 곳에서만 로그아웃 처리
           handleAuthFailure(logout);
           throw refreshErr;
         }
