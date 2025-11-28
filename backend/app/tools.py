@@ -2585,7 +2585,7 @@ class ToolHandlers:
 
 8. **suggested_action**: 권장 조치사항 (한 줄)
 
-9. **estimated_shipping_fee**: 예상 배송비 (판매자 책임이면 0, 고객 책임이면 6000)
+9. **estimated_shipping_fee**: 예상 배송비 (판매자 책임이면 3000, 고객 책임이면 3000)
 
 반드시 유효한 JSON 형식으로만 응답하세요. 설명이나 주석은 넣지 마세요.
 
