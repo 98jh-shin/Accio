@@ -259,12 +259,13 @@ export function ClaimManagementTab({
 
   const getRefundAmount = (claim: Claim): number => {
     let amount = claim.refund_amount;
-    // 판매자 책임이면 배송비 추가
-    if (
-      claim.ai_analysis?.seller_fault &&
-      claim.ai_analysis?.estimated_shipping_fee
-    ) {
-      amount += claim.ai_analysis.estimated_shipping_fee;
+    // 판매자 책임이면 배송비 추가, 구매자 책임이면 배송비 차감
+    if (claim.ai_analysis?.estimated_shipping_fee) {
+      if (claim.ai_analysis?.seller_fault) {
+        amount += claim.ai_analysis.estimated_shipping_fee;
+      } else {
+        amount -= claim.ai_analysis.estimated_shipping_fee;
+      }
     }
     console.log("환불금액 계산:", {
       refund_amount: claim.refund_amount,
@@ -1070,25 +1071,27 @@ export function ClaimManagementTab({
                                 <div className="space-y-2">
                                   <div className="flex justify-between text-sm">
                                     <span className="text-gray-600">
-                                      주문금액
+                                      상품금액
                                     </span>
                                     <span className="font-medium text-gray-900">
                                       {claim.refund_amount.toLocaleString()}원
                                     </span>
                                   </div>
-                                  {claim.ai_analysis?.seller_fault &&
-                                    typeof claim.ai_analysis
-                                      ?.estimated_shipping_fee === 'number' && (
-                                      <div className="flex justify-between text-sm">
-                                        <span className="text-gray-600">
-                                          배송비
-                                        </span>
-                                        <span className="font-medium text-gray-900">
-                                          {claim.ai_analysis.estimated_shipping_fee.toLocaleString()}
-                                          원
-                                        </span>
-                                      </div>
-                                    )}
+                                  {typeof claim.ai_analysis
+                                    ?.estimated_shipping_fee === "number" && (
+                                    <div className="flex justify-between text-sm">
+                                      <span className="text-gray-600">
+                                        배송비
+                                      </span>
+                                      <span className="font-medium text-gray-900">
+                                        {claim.ai_analysis?.seller_fault
+                                          ? "+"
+                                          : "-"}
+                                        {claim.ai_analysis.estimated_shipping_fee.toLocaleString()}
+                                        원
+                                      </span>
+                                    </div>
+                                  )}
                                   <div className="border-t pt-2 flex justify-between">
                                     <span className="font-semibold text-gray-900">
                                       환불 금액
