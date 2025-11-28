@@ -223,16 +223,19 @@ ${
     setGeneratingField("imageAnalysis");
 
     try {
-      const response = await fetch(`${API_URL}/api/seller/ai/generate-description`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          image_urls: images,
-        }),
-      });
+      const response = await fetch(
+        `${API_URL}/api/seller/ai/generate-description`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            image_urls: images,
+          }),
+        }
+      );
 
       if (!response.ok) {
         const error = await response.json();
@@ -269,7 +272,7 @@ ${
 
   return (
     <div className="min-h-screen bg-brand-main">
-      <div className="mx-auto max-w-[1000px] px-6 py-6 md:px-8">
+      <div className="mx-auto max-w-[1000px] bg-white px-6 py-6 md:px-8">
         <div className="mb-6">
           <Button
             variant="ghost"
@@ -337,7 +340,7 @@ ${
                   placeholder="예) 여름 린넨 반팔 셔츠"
                   value={productName}
                   onChange={(event) => setProductName(event.target.value)}
-                  className="mt-1.5"
+                  className="mt-1.5 border-gray-200"
                   required
                 />
               </div>
@@ -348,7 +351,9 @@ ${
                     카테고리<span className="text-red-500">*</span>
                   </Label>
                   <Select value={category} onValueChange={setCategory} required>
-                    <SelectTrigger id="category" className="mt-1.5">
+                    <SelectTrigger
+                      id="category"
+                      className="mt-1.5 border-gray-200">
                       <SelectValue placeholder="선택해 주세요" />
                     </SelectTrigger>
                     <SelectContent>
@@ -368,14 +373,14 @@ ${
                     placeholder="예) 베이직코드"
                     value={brand}
                     onChange={(event) => setBrand(event.target.value)}
-                    className="mt-1.5"
+                    className="mt-1.5 border-gray-200"
                   />
                 </div>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid gap-4 items-end md:grid-cols-3">
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-end justify-between">
                     <Label htmlFor="price">
                       판매가<span className="text-red-500">*</span>
                     </Label>
@@ -406,7 +411,7 @@ ${
                     placeholder="예) 29000"
                     value={price}
                     onChange={(event) => setPrice(event.target.value)}
-                    className="mt-1.5"
+                    className="mt-1.5 border-gray-200"
                     required
                   />
                 </div>
@@ -419,7 +424,7 @@ ${
                     placeholder="예) 45000"
                     value={originalPrice}
                     onChange={(event) => setOriginalPrice(event.target.value)}
-                    className="mt-1.5"
+                    className="mt-1.5 border-gray-200"
                   />
                 </div>
                 <div>
@@ -433,7 +438,7 @@ ${
                     placeholder="예) 150"
                     value={stock}
                     onChange={(event) => setStock(event.target.value)}
-                    className="mt-1.5"
+                    className="mt-1.5 border-gray-200"
                     required
                   />
                 </div>
@@ -475,7 +480,7 @@ ${
                   rows={8}
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
-                  className="mt-1.5"
+                  className="mt-1.5 border-gray-200"
                   required
                 />
                 {description && (
@@ -494,7 +499,7 @@ ${
                     placeholder="예) 화이트, 블랙, 블루"
                     value={colors}
                     onChange={(event) => setColors(event.target.value)}
-                    className="mt-1.5"
+                    className="mt-1.5 border-gray-200"
                   />
                 </div>
                 <div>
@@ -504,7 +509,7 @@ ${
                     placeholder="예) S, M, L, XL"
                     value={sizes}
                     onChange={(event) => setSizes(event.target.value)}
-                    className="mt-1.5"
+                    className="mt-1.5 border-gray-200"
                   />
                 </div>
               </div>
